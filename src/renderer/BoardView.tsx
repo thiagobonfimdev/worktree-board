@@ -1,0 +1,172 @@
+import { useState } from 'react'
+import { LANES, LANE_LABELS, TASK_TYPES, ENVS, type Board, type Card, type Lane } from '../shared/types'
+import { filterCards, gitSummary, pendingLabel, NO_FILTERS, type Filters } from '../main/board'
+
+const fileName = (p: string) => p.split(/[\\/]/).pop()
+
+export function BoardView({ board, repos, onError, onOpen }: { board: Board; repos: string[]; onError: (m: string) => void; onOpen: (c: Card) => void }) {
+  const [over, setOver] = useState<Lane | null>(null)
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  // atualização otimista: o watcher recarrega o board logo depois
+  const [moved, setMoved] = useState<Record<string, Lane>>({})
+  const laneOf = (c: Card) => moved[c.task.file] ?? c.task.lane
+  const set = (f: Partial<Filters>) => setFilters({ ...filters, ...f })
+  const visible = filterCards(board.cards, filters)
+
+  const drop = async (lane: Lane, file: string) => {
+    setOver(null)
+    const card = board.cards.find((c) => c.task.file === file)
+    if (!card || laneOf(card) === lane) return
+    setMoved({ ...moved, [file]: lane })
+    try {
+      await window.api.setLane(file, lane)
+    } catch (e) {
+      onError((e as Error).message)
+      setMoved(({ [file]: _, ...rest }) => rest)
+    }
+  }
+
+  return (
+    <>
+      <div className="filters">
+        <input placeholder="Buscar key ou título" value={filters.search} onChange={(e) => set({ search: e.target.value })} />
+        <select value={filters.repo} onChange={(e) => set({ repo: e.target.value })}>
+          <option value="">Todos os repositórios</option>
+          {repos.map((r) => <option key={r}>{r}</option>)}
+        </select>
+        <select value={filters.type} onChange={(e) => set({ type: e.target.value })}>
+          <option value="">Todos os tipos</option>
+          {TASK_TYPES.map((t) => <option key={t}>{t}</option>)}
+        </select>
+        <label>
+          <input type="checkbox" checked={filters.onlyPending} onChange={(e) => set({ onlyPending: e.target.checked })} /> Só com pendência
+        </label>
+        {filters.onlyPending && (
+          <select value={filters.env} onChange={(e) => set({ env: e.target.value })}>
+            <option value="">Qualquer ambiente</option>
+            {ENVS.map((t) => <option key={t}>{t}</option>)}
+          </select>
+        )}
+      </div>
+      {board.repoErrors.map((m) => <div key={m} className="banner error">{m}</div>)}
+      <div className="board">
+        {LANES.map((lane) => {
+          const cards = visible.filter((c) => laneOf(c) === lane)
+          return (
+            <div
+              key={lane}
+              className={`lane lane-${lane} ${over === lane ? 'over' : ''}`}
+              onDragOver={(e) => {
+                e.preventDefault()
+                setOver(lane)
+              }}
+              onDragLeave={() => setOver(null)}
+              onDrop={(e) => drop(lane, e.dataTransfer.getData('text/plain'))}
+            >
+              <h2>
+                {LANE_LABELS[lane]} <span className="count">{cards.length}</span>
+              </h2>
+              {cards.map((c) => (
+                <div
+                  key={c.task.file}
+                  className={`card ${c.highlight ? 'highlight' : ''}`}
+                  // selecting text must not open the detail
+                  onClick={() => !window.getSelection()?.toString() && onOpen(c)}
+                >
+                  {/* only the header drags, so the rest of the card stays selectable for copying */}
+                  <div className="key drag-handle" draggable title="Arraste para mudar de raia" onDragStart={(e) => e.dataTransfer.setData('text/plain', c.task.file)}>
+                    <span className="grip">⠿</span>{c.task.key}{c.task.type && <span className="type">{c.task.type}</span>}
+                  </div>
+                  <div className="title">{c.task.title}</div>
+                  <CardSummary c={c} />
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+      {board.errors.length > 0 && (
+        <section className="pad">
+          <h3>Arquivos de task com erro ({board.errors.length})</h3>
+          {board.errors.map((e) => (
+            <div key={e.file} className="card error-card">
+              <div className="key">{fileName(e.file)}</div>
+              <div>{e.error}</div>
+            </div>
+          ))}
+        </section>
+      )}
+      {board.orphans.length > 0 && (
+        <section className="pad">
+          <h3>Worktrees sem task ({board.orphans.length})</h3>
+          <table className="orphans">
+            <tbody>
+              {board.orphans.map((o) => (
+                <tr key={o.path}>
+                  <td className="repo">{o.repo}</td>
+                  <td>{o.branch ?? '(detached)'}</td>
+                  <td className="muted">{o.path}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+    </>
+  )
+}
+
+export function GitBadges({ b, target }: { b: NonNullable<Card['branches'][number]['state']>; target?: string }) {
+  if (!b.exists && b.merged !== 'yes') return <span className="badge git-missing">não existe</span>
+  return (
+    <>
+      {b.worktree && <span className="badge git" title={b.worktree}>worktree</span>}
+      {b.dirty && <span className="badge git-dirty">sujo</span>}
+      {(b.ahead ?? 0) > 0 && <span className="badge git">+{b.ahead}</span>}
+      {target && (
+        <span className={`badge merged-${b.merged}`}>
+          {b.merged === 'yes' ? `em ${target}` : b.merged === 'no' ? `fora de ${target}` : `${target}: não confirmado`}
+        </span>
+      )}
+    </>
+  )
+}
+
+const MAX_PENDING = 2
+const MARK = { yes: '✓', no: '✗', unconfirmed: '?' } as const
+const MERGE_TITLE = { yes: 'todas as branches estão em origin/', no: 'há branch fora de origin/', unconfirmed: 'não confirmado em origin/' } as const
+
+/** Compact card body: one status line + top pendings. Full branch list lives in the detail. */
+function CardSummary({ c }: { c: Card }) {
+  const g = gitSummary(c)
+  const more = c.openPending.length - MAX_PENDING
+  const hasStatus = g.targets.length > 0 || g.dirty > 0 || g.missing > 0 || c.warnings.length > 0
+  return (
+    <>
+      {hasStatus && (
+        <div className="status">
+          {g.targets.map((t) => (
+            <span key={t.target} className={`chip merged-${t.merged}`} title={MERGE_TITLE[t.merged] + t.target}>
+              {t.target === 'development' ? 'dev' : t.target} {MARK[t.merged]}
+            </span>
+          ))}
+          {g.dirty > 0 && <span className="chip bad" title="worktree com mudanças não commitadas">{g.dirty > 1 ? `${g.dirty} sujos` : 'sujo'}</span>}
+          {g.missing > 0 && <span className="chip bad">{g.missing} branch{g.missing > 1 ? 'es' : ''} não existe{g.missing > 1 ? 'm' : ''}</span>}
+          {c.warnings.length > 0 && (
+            <span className="chip bad" title={c.warnings.join('\n')}>
+              ⚠ {c.warnings.length} aviso{c.warnings.length > 1 ? 's' : ''}
+            </span>
+          )}
+        </div>
+      )}
+      {c.openPending.length > 0 && (
+        <div className="badges">
+          {c.openPending.slice(0, MAX_PENDING).map((p, i) => (
+            <span key={i} className={`badge pending env-${p.env}`} title={p.text}>{pendingLabel(p)}</span>
+          ))}
+          {more > 0 && <span className="badge">+{more}</span>}
+        </div>
+      )}
+    </>
+  )
+}

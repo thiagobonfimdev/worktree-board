@@ -1,0 +1,154 @@
+import { readFile, writeFile, readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { parse } from 'yaml'
+import { ENVS, LANES, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from '../shared/types'
+
+// Frontmatter: primeira linha '---' até a próxima linha '---'. Aceita LF e CRLF.
+const FM = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
+
+function split(text: string): { fm: string; fmStart: number; body: string } | null {
+  const m = FM.exec(text)
+  if (!m) return null
+  return { fm: m[1], fmStart: m[0].indexOf('\n') + 1, body: text.slice(m[0].length) }
+}
+
+function isObj(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+export function parseTask(file: string, text: string): TaskResult {
+  const parts = split(text)
+  if (!parts) return { ok: false, file, error: 'Sem frontmatter (bloco --- no início do arquivo)' }
+  let data: unknown
+  try {
+    data = parse(parts.fm)
+  } catch (e) {
+    return { ok: false, file, error: `YAML inválido: ${(e as Error).message}` }
+  }
+  if (!isObj(data)) return { ok: false, file, error: 'Frontmatter não é um objeto' }
+  const errs: string[] = []
+  const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && String(v).trim() !== ''
+  if (!str(data.key)) errs.push('key é obrigatório')
+  if (!str(data.title)) errs.push('title é obrigatório')
+  const lane = data.lane ?? 'todo'
+  if (!LANES.includes(lane as Lane)) errs.push(`lane inválido: ${String(lane)} (use ${LANES.join(' | ')})`)
+  if (data.type !== undefined && !TASK_TYPES.includes(data.type as never))
+    errs.push(`type inválido: ${String(data.type)} (use ${TASK_TYPES.join(' | ')})`)
+
+  const branches: TaskBranch[] = []
+  if (data.branches !== undefined && data.branches !== null) {
+    if (!Array.isArray(data.branches)) errs.push('branches deve ser uma lista')
+    else
+      data.branches.forEach((b, i) => {
+        if (!isObj(b) || !str(b.repo) || !str(b.branch)) errs.push(`branches[${i}] precisa de repo e branch`)
+        else branches.push({ repo: String(b.repo), branch: String(b.branch), target: str(b.target) ? String(b.target) : undefined })
+      })
+  }
+  const pending: Pending[] = []
+  if (data.pending !== undefined && data.pending !== null) {
+    if (!Array.isArray(data.pending)) errs.push('pending deve ser uma lista')
+    else
+      data.pending.forEach((p, i) => {
+        if (!isObj(p) || !str(p.text)) return errs.push(`pending[${i}] precisa de text`)
+        const env = p.env ?? 'none'
+        if (!ENVS.includes(env as never)) return errs.push(`pending[${i}].env inválido: ${String(env)}`)
+        if (p.done !== undefined && typeof p.done !== 'boolean') return errs.push(`pending[${i}].done deve ser true ou false`)
+        pending.push({ text: String(p.text), env: env as Pending['env'], done: p.done === true })
+      })
+  }
+  if (errs.length) return { ok: false, file, error: errs.join('; ') }
+  return {
+    ok: true, file, key: String(data.key), title: String(data.title), lane: lane as Lane,
+    type: data.type as never, branches, pending, body: parts.body,
+  }
+}
+
+export async function readTasks(dir: string): Promise<TaskResult[]> {
+  const names = (await readdir(dir)).filter((n) => n.toLowerCase().endsWith('.md') && n.toLowerCase() !== 'readme.md').sort()
+  return Promise.all(
+    names.map(async (n) => {
+      const file = join(dir, n)
+      try {
+        return parseTask(file, await readFile(file, 'utf8'))
+      } catch (e) {
+        return { ok: false as const, file, error: (e as Error).message }
+      }
+    }),
+  )
+}
+
+// ---- Escrita: só `lane` e `pending[].done`, mexendo apenas no valor; o resto fica byte a byte.
+
+const eolOf = (text: string) => (text.includes('\r\n') ? '\r\n' : '\n')
+
+/** Linhas do frontmatter com offset absoluto de início; `end` exclui o fim de linha. */
+function fmLines(text: string) {
+  const parts = split(text)
+  if (!parts) throw new Error('Arquivo sem frontmatter')
+  const lines: { start: number; end: number; s: string }[] = []
+  let pos = parts.fmStart
+  for (const raw of parts.fm.split('\n')) {
+    const s = raw.endsWith('\r') ? raw.slice(0, -1) : raw
+    lines.push({ start: pos, end: pos + s.length, s })
+    pos += raw.length + 1
+  }
+  return lines
+}
+
+const replaceAt = (text: string, start: number, end: number, value: string) => text.slice(0, start) + value + text.slice(end)
+
+// valor escalar de "chave: valor  # comentário" → posição do valor
+const SCALAR = /^(\s*(?:-\s+)?[A-Za-z_]+:[ \t]*)([^#\r\n]*?)([ \t]*(?:#.*)?)$/
+
+export function withLane(text: string, lane: Lane): string {
+  if (!LANES.includes(lane)) throw new Error(`lane inválido: ${lane}`)
+  const lines = fmLines(text)
+  const line = lines.find((l) => /^lane:/.test(l.s))
+  if (line) {
+    const m = SCALAR.exec(line.s)!
+    return replaceAt(text, line.start + m[1].length, line.start + m[1].length + m[2].length, lane)
+  }
+  // sem lane: insere logo depois da linha key (ou no início do frontmatter)
+  const key = lines.find((l) => /^key:/.test(l.s))
+  const eol = eolOf(text)
+  if (key) return replaceAt(text, key.end, key.end, `${eol}lane: ${lane}`)
+  return replaceAt(text, lines[0].start, lines[0].start, `lane: ${lane}${eol}`)
+}
+
+const indentOf = (s: string) => /^\s*/.exec(s)![0].length
+
+export function withPendingDone(text: string, index: number, done: boolean): string {
+  const lines = fmLines(text)
+  const head = lines.findIndex((l) => /^pending:/.test(l.s))
+  if (head < 0) throw new Error('Arquivo sem pending')
+  // itens: linhas "- " com a menor indentação dentro do bloco pending
+  const block: number[] = []
+  for (let i = head + 1; i < lines.length; i++) {
+    const s = lines[i].s
+    if (s.trim() === '' || s.trim().startsWith('#')) continue
+    if (indentOf(s) === 0 && !s.startsWith('-')) break
+    block.push(i)
+  }
+  const itemIndent = Math.min(...block.filter((i) => /^\s*-/.test(lines[i].s)).map((i) => indentOf(lines[i].s)))
+  const starts = block.filter((i) => /^\s*-/.test(lines[i].s) && indentOf(lines[i].s) === itemIndent)
+  if (index < 0 || index >= starts.length) throw new Error(`pending[${index}] não existe`)
+  const first = starts[index]
+  const last = index + 1 < starts.length ? starts[index + 1] : (block.at(-1) ?? first) + 1
+  for (let i = first; i < last; i++) {
+    const l = lines[i]
+    if (/^\s*(?:-\s+)?done:/.test(l.s)) {
+      const m = SCALAR.exec(l.s)!
+      return replaceAt(text, l.start + m[1].length, l.start + m[1].length + m[2].length, String(done))
+    }
+  }
+  const l = lines[first]
+  return replaceAt(text, l.end, l.end, `${eolOf(text)}${' '.repeat(itemIndent + 2)}done: ${done}`)
+}
+
+export async function setLane(file: string, lane: Lane): Promise<void> {
+  await writeFile(file, withLane(await readFile(file, 'utf8'), lane), 'utf8')
+}
+
+export async function setPendingDone(file: string, index: number, done: boolean): Promise<void> {
+  await writeFile(file, withPendingDone(await readFile(file, 'utf8'), index, done), 'utf8')
+}
