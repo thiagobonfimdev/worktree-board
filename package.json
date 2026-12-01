@@ -1,18 +1,21 @@
 {
   "name": "worktree-board",
   "version": "0.1.0",
-  "description": "Board de tasks por workspace, juntando arquivos de task com o estado do git",
-  "main": "out/main/index.js",
+  "description": "Board de tasks por workspace (web + Firebase): junta arquivos de task com o estado do git local, lido pelo navegador",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "dev": "vite",
+    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder --publish never"
+    "deploy": "npm run build && firebase deploy --only hosting,firestore"
   },
   "dependencies": {
+    "buffer": "^6.0.3",
+    "firebase": "^13.4.0",
+    "isomorphic-git": "^1.44.20",
     "marked": "^18.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -23,42 +26,10 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
-    "electron": "^45.5.0",
-    "electron-builder": "^26.18.0",
-    "electron-vite": "^6.0.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.0",
     "vitest": "^5.1.2"
   },
   "author": "thiagobonfimdev",
-  "build": {
-    "appId": "dev.thiagobonfim.worktreeboard",
-    "productName": "Worktree Board",
-    "files": [
-      "out/**",
-      "resources/icon.png",
-      "package.json"
-    ],
-    "directories": {
-      "output": "dist"
-    },
-    "linux": {
-      "target": [
-        "AppImage"
-      ],
-      "category": "Development"
-    },
-    "mac": {
-      "target": [
-        "dmg"
-      ],
-      "category": "public.app-category.developer-tools"
-    },
-    "win": {
-      "target": [
-        "nsis"
-      ]
-    },
-    "icon": "resources/icon.png"
-  }
+  "type": "module"
 }

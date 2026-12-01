@@ -1,19 +1,30 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { marked } from 'marked'
-import { LANE_LABELS, type Card } from '../shared/types'
+import { LANE_LABELS, type Card } from '../core/types'
 import { GitBadges } from './BoardView'
 
 // HTML cru dentro do Markdown aparece como texto, nunca como HTML.
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 marked.use({ renderer: { html: ({ text }) => escape(text) } })
 
-export function Detail({ card, onClose, onError }: { card: Card; onClose: () => void; onError: (m: string) => void }) {
+export function Detail({ card, canEdit, onToggle, onClose, onError }: {
+  card: Card
+  canEdit: boolean
+  onToggle: (file: string, index: number, done: boolean) => Promise<void>
+  onClose: () => void
+  onError: (m: string) => void
+}) {
   const t = card.task
   const html = useMemo(() => marked.parse(t.body, { async: false }) as string, [t.body])
+  // optimistic until the next snapshot (an editor's change waits for the owner's tab)
+  const [local, setLocal] = useState<Record<number, boolean>>({})
+  useEffect(() => setLocal({}), [card])
   const toggle = async (i: number, done: boolean) => {
+    setLocal((l) => ({ ...l, [i]: done }))
     try {
-      await window.api.setPendingDone(t.file, i, done)
+      await onToggle(t.file, i, done)
     } catch (e) {
+      setLocal(({ [i]: _, ...rest }) => rest)
       onError((e as Error).message)
     }
   }
@@ -55,8 +66,8 @@ export function Detail({ card, onClose, onError }: { card: Card; onClose: () => 
               {t.pending.map((p, i) => (
                 <li key={i}>
                   <label>
-                    <input type="checkbox" checked={p.done} onChange={(e) => toggle(i, e.target.checked)} />{' '}
-                    <span className={p.done ? 'done' : ''}>{p.text}</span> <span className={`badge env-${p.env}`}>{p.env}</span>
+                    <input type="checkbox" disabled={!canEdit} checked={local[i] ?? p.done} onChange={(e) => toggle(i, e.target.checked)} />{' '}
+                    <span className={(local[i] ?? p.done) ? 'done' : ''}>{p.text}</span> <span className={`badge env-${p.env}`}>{p.env}</span>
                   </label>
                 </li>
               ))}

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { buildBoard, filterCards, gitSummary, pendingLabel, NO_FILTERS } from './board'
-import type { BranchState, GitState, Task, TaskResult } from '../shared/types'
+import type { BranchState, GitState, Task, TaskResult } from './types'
 
 const task = (o: Partial<Task>): Task => ({ ok: true, file: `${o.key}.md`, key: 'K-1', title: 't', lane: 'todo', branches: [], pending: [], body: '', ...o })
 const st = (o: Partial<BranchState> = {}): BranchState => ({ exists: true, worktree: null, dirty: false, ahead: 0, merged: 'no', ...o })

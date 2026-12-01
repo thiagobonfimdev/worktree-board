@@ -30,8 +30,26 @@ export interface Task {
 export interface TaskError { ok: false; file: string; error: string }
 export type TaskResult = Task | TaskError
 
+/** path is relative to the folder the owner picked in the browser (posix, no leading slash) */
 export interface RepoRef { name: string; path: string }
-export interface Workspace { id: string; name: string; tasksDir: string; repos: RepoRef[] }
+export type Role = 'viewer' | 'editor'
+/** Firestore doc workspaces/{id}. Emails are lowercase. */
+export interface Workspace {
+  id: string
+  name: string
+  owner: string
+  ownerEmail: string
+  /** email → role; memberEmails mirrors the keys so rules and queries can use array-contains */
+  members: Record<string, Role>
+  memberEmails: string[]
+  tasksDir: string
+  repos: RepoRef[]
+  /** absolute path of the picked folder on the owner's disk, to map git worktree paths; auto-detected when possible */
+  rootPath?: string
+}
+/** A change requested by an editor; the owner's open tab applies it to the local file. */
+export type CommandBody = { type: 'setLane'; file: string; lane: Lane } | { type: 'setPendingDone'; file: string; index: number; done: boolean }
+export type Command = CommandBody & { id: string; by: string; byEmail: string; status: 'pending' | 'done' | 'error'; error?: string }
 
 export interface Worktree { path: string; branch: string | null; head: string; main: boolean }
 /** merged: yes/no, ou unconfirmed quando não dá para saber (squash sem gh, alvo ausente) */
@@ -50,12 +68,4 @@ export interface Card { task: Task; branches: CardBranch[]; openPending: Pending
 export interface Orphan { repo: string; path: string; branch: string | null }
 export interface Board { cards: Card[]; errors: TaskError[]; orphans: Orphan[]; repoErrors: string[] }
 
-export interface Api {
-  listWorkspaces(): Promise<Workspace[]>
-  saveWorkspaces(ws: Workspace[]): Promise<void>
-  pickDirectory(): Promise<string | null>
-  loadBoard(wsId: string, refreshGit: boolean): Promise<Board>
-  setLane(file: string, lane: Lane): Promise<void>
-  setPendingDone(file: string, index: number, done: boolean): Promise<void>
-  onTasksChanged(cb: () => void): () => void
-}
+export interface BoardSnapshot { board: Board; scannedAt: number; scannedBy: string }

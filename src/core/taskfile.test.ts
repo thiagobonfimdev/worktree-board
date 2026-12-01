@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mkdtempSync, writeFileSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { parseTask, withLane, withPendingDone, setLane, setPendingDone, readTasks } from './tasks'
+import { parseTask, withLane, withPendingDone } from './taskfile'
 
 const SAMPLE = `---
 key: ACME-757            # número da task
@@ -99,21 +96,5 @@ describe('withPendingDone', () => {
   })
   it('índice fora do alcance', () => {
     expect(() => withPendingDone(SAMPLE, 5, true)).toThrow(/não existe/)
-  })
-})
-
-describe('arquivo em disco', () => {
-  it('setLane/setPendingDone e readTasks', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wb-tasks-'))
-    const file = join(dir, 'ACME-757.md')
-    writeFileSync(file, SAMPLE)
-    writeFileSync(join(dir, 'BAD.md'), 'nada')
-    writeFileSync(join(dir, 'README.md'), 'ignorado')
-    await setLane(file, 'development')
-    await setPendingDone(file, 0, true)
-    const text = readFileSync(file, 'utf8')
-    expect(text).toBe(SAMPLE.replace('lane: done ', 'lane: development ').replace('    done: false', '    done: true'))
-    const all = await readTasks(dir)
-    expect(all.map((t) => t.ok)).toEqual([true, false]) // sorted: ACME-757.md, BAD.md
   })
 })

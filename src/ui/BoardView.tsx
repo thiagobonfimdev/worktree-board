@@ -1,14 +1,22 @@
-import { useState } from 'react'
-import { LANES, LANE_LABELS, TASK_TYPES, ENVS, type Board, type Card, type Lane } from '../shared/types'
-import { filterCards, gitSummary, pendingLabel, NO_FILTERS, type Filters } from '../main/board'
+import { useEffect, useState } from 'react'
+import { LANES, LANE_LABELS, TASK_TYPES, ENVS, type Board, type Card, type Lane } from '../core/types'
+import { filterCards, gitSummary, pendingLabel, NO_FILTERS, type Filters } from '../core/board'
 
 const fileName = (p: string) => p.split(/[\\/]/).pop()
 
-export function BoardView({ board, repos, onError, onOpen }: { board: Board; repos: string[]; onError: (m: string) => void; onOpen: (c: Card) => void }) {
+export function BoardView({ board, repos, canEdit, onMove, onError, onOpen }: {
+  board: Board
+  repos: string[]
+  canEdit: boolean
+  onMove: (file: string, lane: Lane) => Promise<void>
+  onError: (m: string) => void
+  onOpen: (c: Card) => void
+}) {
   const [over, setOver] = useState<Lane | null>(null)
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
-  // atualização otimista: o watcher recarrega o board logo depois
+  // optimistic move until the next board snapshot arrives
   const [moved, setMoved] = useState<Record<string, Lane>>({})
+  useEffect(() => setMoved({}), [board])
   const laneOf = (c: Card) => moved[c.task.file] ?? c.task.lane
   const set = (f: Partial<Filters>) => setFilters({ ...filters, ...f })
   const visible = filterCards(board.cards, filters)
@@ -19,7 +27,7 @@ export function BoardView({ board, repos, onError, onOpen }: { board: Board; rep
     if (!card || laneOf(card) === lane) return
     setMoved({ ...moved, [file]: lane })
     try {
-      await window.api.setLane(file, lane)
+      await onMove(file, lane)
     } catch (e) {
       onError((e as Error).message)
       setMoved(({ [file]: _, ...rest }) => rest)
@@ -57,6 +65,7 @@ export function BoardView({ board, repos, onError, onOpen }: { board: Board; rep
               key={lane}
               className={`lane lane-${lane} ${over === lane ? 'over' : ''}`}
               onDragOver={(e) => {
+                if (!canEdit) return
                 e.preventDefault()
                 setOver(lane)
               }}
@@ -74,8 +83,8 @@ export function BoardView({ board, repos, onError, onOpen }: { board: Board; rep
                   onClick={() => !window.getSelection()?.toString() && onOpen(c)}
                 >
                   {/* only the header drags, so the rest of the card stays selectable for copying */}
-                  <div className="key drag-handle" draggable title="Arraste para mudar de raia" onDragStart={(e) => e.dataTransfer.setData('text/plain', c.task.file)}>
-                    <span className="grip">⠿</span>{c.task.key}{c.task.type && <span className="type">{c.task.type}</span>}
+                  <div className={`key ${canEdit ? 'drag-handle' : ''}`} draggable={canEdit} title={canEdit ? 'Arraste para mudar de raia' : undefined} onDragStart={(e) => e.dataTransfer.setData('text/plain', c.task.file)}>
+                    {canEdit && <span className="grip">⠿</span>}{c.task.key}{c.task.type && <span className="type">{c.task.type}</span>}
                   </div>
                   <div className="title">{c.task.title}</div>
                   <CardSummary c={c} />

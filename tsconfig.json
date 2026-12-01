@@ -10,5 +10,5 @@
     "types": ["node"],
     "lib": ["ES2022", "DOM"]
   },
-  "include": ["src", "electron.vite.config.mts", "vitest.config.mts"]
+  "include": ["src", "vite.config.ts", "vitest.config.mts"]
 }

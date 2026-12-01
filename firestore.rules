@@ -1,0 +1,52 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    // invites are by email, so the email must be proven before it grants access
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function wsData(id) { return get(/databases/$(database)/documents/workspaces/$(id)).data; }
+    function isOwner(d) { return signedIn() && d.owner == request.auth.uid; }
+    function isMember(d) { return verified() && myEmail() in d.memberEmails; }
+    function canEdit(d) { return isOwner(d) || (isMember(d) && d.members[myEmail()] == 'editor'); }
+
+    function validWorkspace(d) {
+      return d.keys().hasOnly(['name', 'owner', 'ownerEmail', 'members', 'memberEmails', 'tasksDir', 'repos', 'rootPath'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 100
+        && d.members is map && d.memberEmails is list && d.memberEmails.size() <= 200
+        && d.members.keys().hasAll(d.memberEmails) && d.memberEmails.hasAll(d.members.keys())
+        && d.members.values().hasOnly(['viewer', 'editor'])
+        && d.tasksDir is string && d.repos is list && d.repos.size() <= 50;
+    }
+
+    function validCommand(c) {
+      return c.keys().hasOnly(['type', 'file', 'lane', 'index', 'done', 'by', 'byEmail', 'status', 'createdAt'])
+        && c.by == request.auth.uid && c.byEmail == myEmail() && c.status == 'pending'
+        && c.file is string && c.file.matches('^[^/\\\\]+[.][mM][dD]$')
+        && ((c.type == 'setLane' && c.lane in ['todo', 'doing', 'done', 'tested', 'development', 'production'])
+          || (c.type == 'setPendingDone' && c.index is int && c.index >= 0 && c.done is bool));
+    }
+
+    match /workspaces/{id} {
+      allow read: if isOwner(resource.data) || isMember(resource.data);
+      allow create: if verified() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.ownerEmail == myEmail() && validWorkspace(request.resource.data);
+      allow update: if isOwner(resource.data) && request.resource.data.owner == resource.data.owner
+        && request.resource.data.ownerEmail == resource.data.ownerEmail && validWorkspace(request.resource.data);
+      allow delete: if isOwner(resource.data);
+
+      // board snapshot: published only by the owner's browser (it is the one that reads the local folder)
+      match /board/{docId} {
+        allow read: if isOwner(wsData(id)) || isMember(wsData(id));
+        allow write: if isOwner(wsData(id));
+      }
+
+      // changes requested from the site; the owner's open tab applies them to the local files
+      match /commands/{cid} {
+        allow create: if canEdit(wsData(id)) && validCommand(request.resource.data);
+        allow read: if isOwner(wsData(id)) || (signedIn() && resource.data.by == request.auth.uid);
+        allow update, delete: if isOwner(wsData(id));
+      }
+    }
+  }
+}

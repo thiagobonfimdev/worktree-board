@@ -1,4 +1,4 @@
-import type { Board, Card, CardBranch, GitState, Lane, Orphan, Pending, Task, TaskResult } from '../shared/types'
+import type { Board, Card, CardBranch, GitState, Lane, Orphan, Pending, Task, TaskResult } from './types'
 
 const DEPLOYED: Lane[] = ['development', 'production']
 // branch com alvo X tem que estar mergeada quando a raia já passou de X

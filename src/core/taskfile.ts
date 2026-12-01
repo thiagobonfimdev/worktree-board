@@ -1,7 +1,5 @@
-import { readFile, writeFile, readdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { parse } from 'yaml'
-import { ENVS, LANES, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from '../shared/types'
+import { ENVS, LANES, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
 
 // Frontmatter: primeira linha '---' até a próxima linha '---'. Aceita LF e CRLF.
 const FM = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
@@ -61,20 +59,6 @@ export function parseTask(file: string, text: string): TaskResult {
     ok: true, file, key: String(data.key), title: String(data.title), lane: lane as Lane,
     type: data.type as never, branches, pending, body: parts.body,
   }
-}
-
-export async function readTasks(dir: string): Promise<TaskResult[]> {
-  const names = (await readdir(dir)).filter((n) => n.toLowerCase().endsWith('.md') && n.toLowerCase() !== 'readme.md').sort()
-  return Promise.all(
-    names.map(async (n) => {
-      const file = join(dir, n)
-      try {
-        return parseTask(file, await readFile(file, 'utf8'))
-      } catch (e) {
-        return { ok: false as const, file, error: (e as Error).message }
-      }
-    }),
-  )
 }
 
 // ---- Escrita: só `lane` e `pending[].done`, mexendo apenas no valor; o resto fica byte a byte.
@@ -143,12 +127,4 @@ export function withPendingDone(text: string, index: number, done: boolean): str
   }
   const l = lines[first]
   return replaceAt(text, l.end, l.end, `${eolOf(text)}${' '.repeat(itemIndent + 2)}done: ${done}`)
-}
-
-export async function setLane(file: string, lane: Lane): Promise<void> {
-  await writeFile(file, withLane(await readFile(file, 'utf8'), lane), 'utf8')
-}
-
-export async function setPendingDone(file: string, index: number, done: boolean): Promise<void> {
-  await writeFile(file, withPendingDone(await readFile(file, 'utf8'), index, done), 'utf8')
 }

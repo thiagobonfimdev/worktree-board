@@ -6,11 +6,12 @@
 
 <p align="center">
   Um quadro estilo Trello para quem trabalha com <b>vários repositórios e git worktrees</b>.<br>
-  Cada card é um arquivo Markdown; o app junta esse arquivo com o estado real do git.
+  Cada card é um arquivo Markdown; o site junta esse arquivo com o estado real do git<br>
+  e compartilha o board com quem você convidar.
 </p>
 
 <p align="center">
-  Electron · React · TypeScript · Linux, macOS e Windows
+  Web · React · TypeScript · Firebase (Auth + Firestore + Hosting)
 </p>
 
 ![Board com as cinco raias](docs/screenshots/board.png)
@@ -28,12 +29,15 @@ O Worktree Board mostra tudo isso num lugar só, por workspace.
 
 ## Como funciona
 
-- **Workspace**: um grupo de repositórios mais uma pasta de tasks.
+- **Workspace**: um grupo de repositórios mais uma pasta de tasks, ligado a uma pasta do seu computador.
+- **Leitura local pelo navegador**: o dono do workspace escolhe a pasta no Chrome ou Edge (File System Access API). O site lê os arquivos de task e o `.git` dos repositórios direto do disco, monta o board e publica no Firestore. Com **Permitir em todas as visitas**, o Chrome não pergunta de novo.
+- **Convites**: o dono cadastra e-mails como **Leitor** (só vê) ou **Editor** (move cards e marca pendências). A pessoa cria conta com login e senha usando esse e-mail e confirma o e-mail. A mudança de um editor fica na fila até o board do dono estar aberto, que grava no arquivo.
 - **Task**: um arquivo `<pasta de tasks>/<KEY>.md` com frontmatter YAML. Pode ser escrito à mão ou por um agente como o Claude Code.
 - **Raias**: A fazer → Desenvolvimento → Feito no worktree → Testado → Development → Produção. A raia é o campo `lane` do arquivo. Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
-- **Git como informação**: para cada branch da task, o app mostra se ela existe, se tem worktree, se o worktree está sujo, quantos commits estão à frente e se já está em `origin/<alvo>`. O git nunca move o card sozinho.
+- **Git como informação**: para cada branch da task, o site mostra se ela existe, se tem worktree, se o worktree está sujo, quantos commits estão à frente e se já está em `origin/<alvo>`. O git nunca move o card sozinho.
 - **Aviso de divergência**: quando a raia e o git discordam. Exemplo: o card está em Produção, mas a branch `main` da task não está em `origin/main`.
-- **Squash merge**: o grafo do git não mostra squash, então o app pergunta ao `gh` (`gh pr list --head <branch> --state merged`). Sem o `gh`, o estado aparece como não confirmado (`?`).
+- **Squash merge**: o grafo do git não mostra squash, então o site pergunta à API do GitHub se o PR da branch foi mergeado. Para repositórios privados é preciso um token do GitHub, que fica só no seu navegador. Sem ele, o estado aparece como não confirmado (`?`).
+- **Sem `git fetch`**: o navegador não roda git. O estado remoto é o do último `git fetch` que você fez no terminal.
 
 ### Detalhe do card
 
@@ -47,11 +51,7 @@ Busca por key e título, filtro por repositório, por tipo e "só com pendência
 
 ![Filtro de pendências](docs/screenshots/filter-pending.png)
 
-### Workspaces
-
-![Tela de workspaces](docs/screenshots/workspaces.png)
-
-> Os prints usam dados fictícios (empresa "Acme", repositórios `web-app` e `api-server`).
+> Os prints são da versão desktop, com o mesmo board, e usam dados fictícios (empresa "Acme", repositórios `web-app` e `api-server`).
 
 ## Arquivo de task
 
@@ -84,34 +84,47 @@ Modelo completo em [`docs/TASK-TEMPLATE.md`](docs/TASK-TEMPLATE.md). Um arquivo 
 
 ## Segurança
 
-- O app **nunca escreve em repositório**. No git, só roda comandos de leitura e `git fetch`, sempre via `execFile` com lista de argumentos (sem shell).
-- Nos arquivos de task, só grava dois campos: `lane` e `pending[].done`.
-- O renderer não tem acesso ao Node (`contextIsolation`, `sandbox`, IPC tipado pelo preload), e só pode gravar em `.md` dentro de uma pasta de tasks cadastrada.
-- HTML dentro do Markdown aparece como texto; links abrem no navegador do sistema.
+- O site **nunca escreve em repositório**: lê o `.git` e grava só nos arquivos de task, e só dois campos (`lane` e `pending[].done`).
+- O acesso é controlado pelas regras do Firestore ([`firestore.rules`](firestore.rules)): só o dono publica o board e muda o workspace; convidados precisam de e-mail confirmado; só editores criam pedidos de mudança, validados campo a campo.
+- O token do GitHub e o acesso à pasta ficam só no navegador do dono, nunca no Firebase.
+- HTML dentro do Markdown aparece como texto; links abrem em outra aba.
 
-## Rodando
+## Publicando no Firebase
 
-Requer Node 22+ e `git` no PATH. O `gh` é opcional (para detectar squash merge).
+Não usa Cloud Functions: o plano gratuito (Spark) basta.
+
+1. No [console do Firebase](https://console.firebase.google.com), crie um projeto.
+2. **Authentication** → Sign-in method → ative **E-mail/senha**.
+3. **Firestore Database** → criar banco (modo produção; as regras deste repositório substituem as padrão).
+4. Configurações do projeto → **Seus apps** → adicione um app **Web** e copie a config.
+5. Neste repositório:
 
 ```bash
 npm install
-npm run dev     # abre o app em modo desenvolvimento
-npm test        # testes (Vitest)
-npm run dist    # gera o instalador do sistema atual em dist/
+cp .env.example .env.local   # cole a config do app web
+firebase login
+firebase use --add            # escolha o projeto; grava no .firebaserc
+npm run deploy                # build + hosting + regras e índices do Firestore
 ```
 
-Os instaladores de Linux (AppImage), macOS (dmg) e Windows (nsis) saem pelo workflow [`.github/workflows/build.yml`](.github/workflows/build.yml), disparado por tag `v*` ou manualmente. Os builds não são assinados.
+6. Em Authentication → Settings → **Authorized domains**, confira se o domínio do Hosting está lá (vem por padrão).
 
-A configuração dos workspaces fica em `workspaces.json`, no diretório de dados do app (Linux: `~/.config/worktree-board/`).
+Para desenvolver local: `npm run dev`. Com `VITE_USE_EMULATORS=1` e `firebase emulators:start` (precisa de Java), nada toca o projeto real.
+
+## Rodando os testes
+
+```bash
+npm test        # núcleo do board, parser dos arquivos de task e git lido como o navegador lê
+```
 
 ## Estrutura
 
 ```
 src/
-├── main/       processo principal: config, tasks (parse e escrita), git, board (função pura)
-├── preload/    ponte IPC tipada
-├── renderer/   React: board, detalhe, workspaces
-└── shared/     tipos compartilhados
+├── core/    puro: tipos, board (buildBoard), parse e escrita dos arquivos de task
+├── local/   leitura da pasta pelo navegador: File System Access, git (isomorphic-git + index), GitHub
+├── cloud/   Firebase: login, workspaces e convites, board publicado, pedidos de mudança
+└── ui/      React: login, board, detalhe, configurações
 ```
 
-`board.ts` é uma função pura (`buildBoard(tasks, gitState)`) e é o módulo mais testado. Os testes de `git.ts` rodam contra um repositório temporário com worktree, merge normal e squash.
+`board.ts` é uma função pura (`buildBoard(tasks, gitState)`) e é o módulo mais testado. Os testes de `local/git.ts` rodam o mesmo código do navegador contra um repositório temporário com packfile, worktrees, merge normal e squash.
