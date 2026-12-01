@@ -67,7 +67,7 @@ h3 { font-size: 15px; font-weight: 600; }
 /* board */
 .board { display: flex; gap: 10px; padding: 0 10px 10px; flex: 1 0 auto; overflow-x: auto; min-height: 50vh; }
 .lane {
-  position: relative; flex: 1; min-width: 250px; padding: 10px; border-radius: 20px;
+  position: relative; flex: 1; min-width: 210px; padding: 10px; border-radius: 20px;
   background: var(--glass); border: 1px solid var(--edge-soft); box-shadow: var(--shine); backdrop-filter: var(--blur);
 }
 .lane::before { /* colored glow at the top of each lane */
@@ -78,7 +78,7 @@ h3 { font-size: 15px; font-weight: 600; }
 .lane h2::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--lane); box-shadow: 0 0 6px color-mix(in srgb, var(--lane) 60%, transparent); }
 .lane .count { color: var(--muted); font-weight: 500; background: rgba(255, 255, 255, .08); border-radius: 999px; padding: 0 8px; }
 .lane.over { border-color: color-mix(in srgb, var(--lane) 60%, transparent); box-shadow: var(--shine), 0 0 0 2px color-mix(in srgb, var(--lane) 25%, transparent); }
-.lane-todo { --lane: #a3abbd; } .lane-doing { --lane: var(--accent); } .lane-done { --lane: var(--purple); }
+.lane-todo { --lane: #a3abbd; } .lane-doing { --lane: var(--accent); } .lane-done { --lane: var(--purple); } .lane-tested { --lane: #5fd4d4; }
 .lane-development { --lane: var(--yellow); } .lane-production { --lane: var(--green); }
 
 .card {

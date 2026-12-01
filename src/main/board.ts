@@ -2,7 +2,7 @@ import type { Board, Card, CardBranch, GitState, Lane, Orphan, Pending, Task, Ta
 
 const DEPLOYED: Lane[] = ['development', 'production']
 // branch com alvo X tem que estar mergeada quando a raia já passou de X
-const NEEDS_MERGE: Record<Lane, string[]> = { todo: [], doing: [], done: [], development: ['development'], production: ['development', 'main'] }
+const NEEDS_MERGE: Record<Lane, string[]> = { todo: [], doing: [], done: [], tested: [], development: ['development'], production: ['development', 'main'] }
 
 function warningsFor(task: Task, branches: CardBranch[]): string[] {
   const w: string[] = []
@@ -17,7 +17,7 @@ function warningsFor(task: Task, branches: CardBranch[]): string[] {
     if (b.target && NEEDS_MERGE[task.lane].includes(b.target) && s.merged === 'no')
       w.push(`lane ${task.lane}, mas ${name} não está em origin/${b.target}`)
     if (task.lane === 'todo' && s.exists && (s.ahead ?? 0) > 0) w.push(`lane todo, mas ${name} já tem ${s.ahead} commit(s)`)
-    if (s.dirty && (task.lane === 'done' || DEPLOYED.includes(task.lane))) w.push(`lane ${task.lane}, mas o worktree de ${name} tem mudanças não commitadas`)
+    if (s.dirty && (task.lane === 'done' || task.lane === 'tested' || DEPLOYED.includes(task.lane))) w.push(`lane ${task.lane}, mas o worktree de ${name} tem mudanças não commitadas`)
   }
   return w
 }

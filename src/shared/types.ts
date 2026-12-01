@@ -1,9 +1,10 @@
-export const LANES = ['todo', 'doing', 'done', 'development', 'production'] as const
+export const LANES = ['todo', 'doing', 'done', 'tested', 'development', 'production'] as const
 export type Lane = (typeof LANES)[number]
 export const LANE_LABELS: Record<Lane, string> = {
   todo: 'A fazer',
   doing: 'Desenvolvimento',
   done: 'Feito no worktree',
+  tested: 'Testado',
   development: 'Development',
   production: 'Produção',
 }

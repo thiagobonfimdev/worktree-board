@@ -30,7 +30,7 @@ O Worktree Board mostra tudo isso num lugar só, por workspace.
 
 - **Workspace**: um grupo de repositórios mais uma pasta de tasks.
 - **Task**: um arquivo `<pasta de tasks>/<KEY>.md` com frontmatter YAML. Pode ser escrito à mão ou por um agente como o Claude Code.
-- **Raias**: A fazer → Desenvolvimento → Feito no worktree → Development → Produção. A raia é o campo `lane` do arquivo. Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
+- **Raias**: A fazer → Desenvolvimento → Feito no worktree → Testado → Development → Produção. A raia é o campo `lane` do arquivo. Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
 - **Git como informação**: para cada branch da task, o app mostra se ela existe, se tem worktree, se o worktree está sujo, quantos commits estão à frente e se já está em `origin/<alvo>`. O git nunca move o card sozinho.
 - **Aviso de divergência**: quando a raia e o git discordam. Exemplo: o card está em Produção, mas a branch `main` da task não está em `origin/main`.
 - **Squash merge**: o grafo do git não mostra squash, então o app pergunta ao `gh` (`gh pr list --head <branch> --state merged`). Sem o `gh`, o estado aparece como não confirmado (`?`).
@@ -59,7 +59,7 @@ Busca por key e título, filtro por repositório, por tipo e "só com pendência
 ---
 key: ACME-114                       # obrigatório
 title: Exportar relatório de vendas em CSV   # obrigatório
-lane: development                   # todo | doing | done | development | production
+lane: development                   # todo | doing | done | tested | development | production
 type: mixed                         # code | db | mixed
 branches:
   - repo: web-app                   # nome do repositório no workspace

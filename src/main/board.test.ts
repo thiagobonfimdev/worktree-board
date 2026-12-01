@@ -27,6 +27,12 @@ describe('buildBoard: divergência', () => {
     const t = task({ branches: [{ repo: 'app', branch: 'x' }] })
     expect(buildBoard([t], git({ x: st({ ahead: 3 }) })).cards[0].warnings[0]).toMatch(/já tem 3 commit/)
   })
+  it('worktree sujo em tested avisa; tested não exige merge', () => {
+    const t = task({ lane: 'tested', branches: [{ repo: 'app', branch: 'x', target: 'development' }] })
+    expect(buildBoard([t], git({ x: st({ dirty: true, merged: 'no' }) })).cards[0].warnings).toEqual([
+      'lane tested, mas o worktree de app:x tem mudanças não commitadas',
+    ])
+  })
   it('worktree sujo em done avisa', () => {
     const t = task({ lane: 'done', branches: [{ repo: 'app', branch: 'x' }] })
     expect(buildBoard([t], git({ x: st({ dirty: true }) })).cards[0].warnings[0]).toMatch(/não commitadas/)
