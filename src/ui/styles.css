@@ -48,7 +48,7 @@ code { background: rgba(255, 255, 255, .08); padding: 1px 6px; border-radius: 6p
 h2, h3 { margin: 4px 0 10px; }
 h3 { font-size: 15px; font-weight: 600; }
 
-.app { display: flex; flex-direction: column; height: 100vh; }
+.app { display: flex; flex-direction: column; min-height: 100vh; }
 .topbar {
   display: flex; gap: 8px; align-items: center; padding: 10px 14px; margin: 10px 10px 0; border-radius: 18px;
   background: var(--glass-strong); border: 1px solid var(--edge); box-shadow: var(--shine), var(--shadow); backdrop-filter: var(--blur);
@@ -65,16 +65,18 @@ h3 { font-size: 15px; font-weight: 600; }
 .banner.error { background: rgba(255, 255, 255, .06); border: 1px solid rgba(224, 138, 138, .35); color: var(--red); }
 
 /* board */
-.board { display: flex; gap: 10px; padding: 0 10px 10px; flex: 1 0 auto; overflow-x: auto; min-height: 50vh; }
+/* lanes keep one height and scroll inside, so a long lane doesn't stretch the page */
+.board { display: flex; gap: 10px; padding: 0 10px 10px; overflow-x: auto; flex: 0 0 auto; }
 .lane {
-  position: relative; flex: 1; min-width: 210px; padding: 10px; border-radius: 20px;
+  position: relative; flex: 1; min-width: 210px; padding: 0 10px 10px; border-radius: 20px;
+  height: max(360px, calc(100vh - 200px)); overflow-y: auto; scrollbar-width: thin;
   background: var(--glass); border: 1px solid var(--edge-soft); box-shadow: var(--shine); backdrop-filter: var(--blur);
 }
 .lane::before { /* colored glow at the top of each lane */
   content: ''; position: absolute; inset: 0 0 auto 0; height: 60px; border-radius: 20px 20px 0 0; pointer-events: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--lane) 9%, transparent), transparent);
 }
-.lane h2 { position: relative; display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--lane); }
+.lane h2 { position: sticky; top: 0; z-index: 2; margin: 0 -10px 8px; padding: 12px 10px 8px; background: rgba(28, 32, 50, .92); backdrop-filter: blur(12px); display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--lane); }
 .lane h2::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--lane); box-shadow: 0 0 6px color-mix(in srgb, var(--lane) 60%, transparent); }
 .lane .count { color: var(--muted); font-weight: 500; background: rgba(255, 255, 255, .08); border-radius: 999px; padding: 0 8px; }
 .lane.over { border-color: color-mix(in srgb, var(--lane) 60%, transparent); box-shadow: var(--shine), 0 0 0 2px color-mix(in srgb, var(--lane) 25%, transparent); }

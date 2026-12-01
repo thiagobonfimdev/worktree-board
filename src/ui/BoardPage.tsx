@@ -12,7 +12,7 @@ import { Detail } from './Detail'
 import { NewTask } from './NewTask'
 import { parseTask } from '../core/taskfile'
 
-const RESCAN_MS = 60_000
+const RESCAN_MS = 30_000
 
 type Local = { state: 'none' } | { state: 'unsupported' } | { state: 'needs-permission'; handle: FileSystemDirectoryHandle } | { state: 'ready'; handle: FileSystemDirectoryHandle }
 
@@ -89,7 +89,18 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
     if (!handle) return
     scan()
     const t = setInterval(() => document.visibilityState === 'visible' && scan(), RESCAN_MS)
-    return () => clearInterval(t)
+    // coming back to the tab (after editing a worktree) reads the folder again right away
+    let last = Date.now()
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - last < 5_000) return
+      last = Date.now()
+      scan()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, [handle, scanKey])
 
   const apply = useCallback(async (body: CommandBody) => {
@@ -194,7 +205,7 @@ function LocalBar({ local, scanning, onGrant, onScan }: { local: Local; scanning
     <div className="localbar row">
       <span className="dot-ok" /> Pasta <code>{local.handle.name}</code> conectada
       <button onClick={onScan} disabled={!!scanning}>{scanning ?? 'Atualizar'}</button>
-      <span className="muted small">Lê de novo a cada minuto. O site não roda git fetch: faça no terminal quando quiser o remoto em dia.</span>
+      <span className="muted small">Relê a cada 30 s e sempre que você volta para esta aba. O site não roda git fetch: faça no terminal quando quiser o remoto em dia.</span>
     </div>
   )
 }
