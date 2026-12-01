@@ -17,8 +17,16 @@ export async function readTasks(fs: FsLike, dir: string): Promise<TaskResult[]> 
   )
 }
 
+/** Board from the task files only (no git yet): quick first paint while git is read. */
+export function tasksOnlyBoard(ws: Workspace, tasks: TaskResult[]): Board {
+  return buildBoard(tasks, Object.fromEntries(ws.repos.map((r) => [r.name, { name: r.name, worktrees: [], branches: {} }])))
+}
+
 /** Reads every task file and the git state of the branches they name. */
-export async function scanWorkspace(fs: FsLike, ws: Workspace, mergedByPr?: MergedCheck, cache: GitCache = {}): Promise<{ board: Board; rootPath?: string }> {
+export async function scanWorkspace(
+  fs: FsLike, ws: Workspace, mergedByPr?: MergedCheck, cache: GitCache = {},
+  onProgress?: (p: { tasks?: TaskResult[]; done: number; total: number }) => void,
+): Promise<{ board: Board; rootPath?: string }> {
   const tasks = await readTasks(fs, ws.tasksDir)
   let rootPath = ws.rootPath
   const git: GitState = {}
@@ -33,13 +41,18 @@ export async function scanWorkspace(fs: FsLike, ws: Workspace, mergedByPr?: Merg
       git[r.name] = { name: r.name, worktrees: [], branches: {}, error: `não consegui ler ${r.path}/.git (${(e as Error).message})` }
     }
   }
-  const wanted = tasks.flatMap((t) => (t.ok ? t.branches : []))
+  const seen = new Set<string>()
+  const wanted = tasks.flatMap((t) => (t.ok ? t.branches : [])).filter((b) => {
+    const k = `${b.repo}\0${b.branch}`
+    return git[b.repo] && !git[b.repo].error && !seen.has(k) && seen.add(k)
+  })
+  let done = 0
+  onProgress?.({ tasks, done, total: wanted.length })
   await Promise.all(
     wanted.map(async (b) => {
-      const repo = ws.repos.find((r) => r.name === b.repo)
-      const rg = git[b.repo]
-      if (!repo || !rg || rg.error || rg.branches[b.branch]) return
-      rg.branches[b.branch] = await branchState(fs, repo.path, b.branch, b.target, wts[b.repo], mergedByPr, cache)
+      const repo = ws.repos.find((r) => r.name === b.repo)!
+      git[b.repo].branches[b.branch] = await branchState(fs, repo.path, b.branch, b.target, wts[b.repo], mergedByPr, cache)
+      onProgress?.({ done: ++done, total: wanted.length })
     }),
   )
   return { board: buildBoard(tasks, git), rootPath }

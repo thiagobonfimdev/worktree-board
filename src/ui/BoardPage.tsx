@@ -6,7 +6,7 @@ import { HandleFs } from '../local/fs'
 import type { GitCache } from '../local/git'
 import { githubMergedCheck } from '../local/github'
 import { askPermission, fsAccessSupported, githubToken, loadHandle, permission } from '../local/handles'
-import { applyChange, scanWorkspace } from '../local/scan'
+import { applyChange, scanWorkspace, tasksOnlyBoard } from '../local/scan'
 import { BoardView } from './BoardView'
 import { Detail } from './Detail'
 
@@ -19,7 +19,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   const canEdit = isOwner || ws.members[emailOf(user)] === 'editor'
   const [snap, setSnap] = useState<BoardSnapshot | null | undefined>(undefined)
   const [local, setLocal] = useState<Local>({ state: 'none' })
-  const [scanning, setScanning] = useState(false)
+  const [scanning, setScanning] = useState<string | null>(null)
   const [pending, setPending] = useState<Command[]>([])
   const [openFile, setOpenFile] = useState<string | null>(null)
   const cache = useRef<GitCache>({})
@@ -41,22 +41,44 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
 
   const handle = local.state === 'ready' ? local.handle : null
 
+  const running = useRef(false)
+  const again = useRef(false)
+  const snapRef = useRef(snap)
+  snapRef.current = snap
   const scan = useCallback(async () => {
     if (!handle) return
+    if (running.current) {
+      again.current = true // a change landed mid-scan: read again when this one ends
+      return
+    }
     const w = wsRef.current
     if (!w.tasksDir) return onError('Escolha a pasta de tasks em Configurar.')
-    setScanning(true)
+    running.current = true
+    setScanning('Lendo tasks…')
     try {
       const fs = new HandleFs(handle)
-      const { board, rootPath } = await scanWorkspace(fs, w, githubMergedCheck(fs, githubToken.get()), cache.current)
-      await publishBoard(w.id, { board, scannedAt: Date.now(), scannedBy: emailOf(user) })
+      const by = emailOf(user)
+      const { board, rootPath } = await scanWorkspace(fs, w, githubMergedCheck(fs, githubToken.get()), cache.current, (p) => {
+        // first visit: show the cards right away, git info arrives with the full scan
+        if (p.tasks && !snapRef.current) publishBoard(w.id, { board: tasksOnlyBoard(w, p.tasks), scannedAt: Date.now(), scannedBy: by }).catch(() => {})
+        setScanning(`Lendo git… ${p.done}/${p.total} branches`)
+      })
+      await publishBoard(w.id, { board, scannedAt: Date.now(), scannedBy: by })
       if (rootPath && rootPath !== w.rootPath) await updateWorkspace(w.id, { rootPath })
+      onError('')
     } catch (e) {
       onError(`Leitura da pasta local: ${(e as Error).message}`)
     } finally {
-      setScanning(false)
+      running.current = false
+      setScanning(null)
+      if (again.current) {
+        again.current = false
+        setTimeout(() => scanRef.current(), 0)
+      }
     }
   }, [handle])
+  const scanRef = useRef(scan)
+  scanRef.current = scan
 
   // owner with access: scan now, then every minute while the tab is visible
   const scanKey = `${ws.tasksDir}|${ws.repos.map((r) => r.path).join(',')}`
@@ -138,7 +160,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   )
 }
 
-function LocalBar({ local, scanning, onGrant, onScan }: { local: Local; scanning: boolean; onGrant: () => void; onScan: () => void }) {
+function LocalBar({ local, scanning, onGrant, onScan }: { local: Local; scanning: string | null; onGrant: () => void; onScan: () => void }) {
   if (local.state === 'unsupported')
     return <div className="banner error">Este navegador não lê pastas locais: o board fica só leitura. Use Chrome ou Edge para atualizar.</div>
   if (local.state === 'none') return <div className="banner info">Nenhuma pasta local neste navegador. Escolha em Configurar para publicar o board.</div>
@@ -153,7 +175,7 @@ function LocalBar({ local, scanning, onGrant, onScan }: { local: Local; scanning
   return (
     <div className="localbar row">
       <span className="dot-ok" /> Pasta <code>{local.handle.name}</code> conectada
-      <button onClick={onScan} disabled={scanning}>{scanning ? 'Lendo…' : 'Atualizar'}</button>
+      <button onClick={onScan} disabled={!!scanning}>{scanning ?? 'Atualizar'}</button>
       <span className="muted small">Lê de novo a cada minuto. O site não roda git fetch: faça no terminal quando quiser o remoto em dia.</span>
     </div>
   )

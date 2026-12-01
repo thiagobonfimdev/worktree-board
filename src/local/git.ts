@@ -124,30 +124,71 @@ export async function isDirty(fs: FsLike, wt: LocalWorktree, gitdir: string): Pr
   if (!entries) return false
   const tracked = new Set<string>()
   const trackedDirs = new Set<string>()
+  const checks: IndexEntry[] = []
   for (const e of entries) {
     tracked.add(e.path)
     for (let i = e.path.indexOf('/'); i > 0; i = e.path.indexOf('/', i + 1)) trackedDirs.add(e.path.slice(0, i))
     const type = e.mode & 0o170000
     // skip-worktree, submodule, symlink (the browser can't read a link itself, only its target)
-    if (e.skip || type === 0o160000 || type === 0o120000) continue
-    const s = await fs.stat(joinPath(wt.rel, e.path))
-    if (!s || s.kind !== 'file' || s.size !== e.size || Math.floor(s.mtimeMs / 1000) !== e.mtimeSec) return true
+    if (!e.skip && type !== 0o160000 && type !== 0o120000) checks.push(e)
   }
+  // the browser answers each file lookup asynchronously, so ask many at once (big repos have 20k+ files)
+  const changed = await anyLimit(checks, 64, async (e) => {
+    const s = await fs.stat(joinPath(wt.rel!, e.path))
+    return !s || s.kind !== 'file' || s.size !== e.size || Math.floor(s.mtimeMs / 1000) !== e.mtimeSec
+  })
+  if (changed) return true
+
   const gfs = gitFs(fs)
   const ignored = (p: string) => git.isIgnored({ fs: gfs, dir: wt.rel!, gitdir, filepath: p }).catch(() => false)
-  const walk = async (dir: string): Promise<boolean> => {
-    for (const name of (await fs.readdir(joinPath(wt.rel!, dir))).sort()) {
-      if (name === '.git') continue
+  // untracked files: walk the folders (several at a time), skipping ignored ones
+  const queue = ['']
+  let active = 0
+  let found = false
+  const visit = async (dir: string) => {
+    const names = (await fs.readdir(joinPath(wt.rel!, dir))).filter((n) => n !== '.git')
+    return anyLimit(names, 8, async (name) => {
       const p = dir ? `${dir}/${name}` : name
-      if (tracked.has(p)) continue
+      if (tracked.has(p)) return false
       const s = await fs.stat(joinPath(wt.rel!, p))
       if (s?.kind === 'dir') {
-        if ((trackedDirs.has(p) || !(await ignored(p))) && (await walk(p))) return true
-      } else if (!(await ignored(p))) return true
-    }
-    return false
+        if (trackedDirs.has(p) || !(await ignored(p))) queue.push(p)
+        return false
+      }
+      return !(await ignored(p))
+    })
   }
-  return walk('')
+  const worker = async () => {
+    while (!found) {
+      const dir = queue.pop()
+      if (dir === undefined) {
+        if (active === 0) return
+        await new Promise((r) => setTimeout(r, 2))
+        continue
+      }
+      active++
+      try {
+        if (await visit(dir)) found = true
+      } catch {
+        /* unreadable folder: skip */
+      } finally {
+        active--
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: 16 }, worker))
+  return found
+}
+
+/** true as soon as `test` is true for any item; runs up to `limit` tests at a time */
+export async function anyLimit<T>(items: T[], limit: number, test: (x: T) => Promise<boolean>): Promise<boolean> {
+  let next = 0
+  let found = false
+  const run = async () => {
+    while (!found && next < items.length) if (await test(items[next++])) found = true
+  }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run))
+  return found
 }
 
 /** isomorphic-git's parsed-packfile cache; reuse one per tab so big packs are read once */
