@@ -50,7 +50,7 @@ export class HandleFs implements FsLike {
   }
 
   async writeFile(path: string, data: string) {
-    const w = await (await this.file(path)).createWritable()
+    const w = await (await this.file(path, true)).createWritable()
     await w.write(data)
     await w.close()
   }

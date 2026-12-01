@@ -1,5 +1,5 @@
 import { buildBoard } from '../core/board'
-import { parseTask, withLane, withPendingDone } from '../core/taskfile'
+import { checkNewTask, parseTask, withLane, withPendingDone } from '../core/taskfile'
 import type { Board, CommandBody, GitState, TaskResult, Workspace } from '../core/types'
 import { joinPath, readText, type FsLike } from './fs'
 import { branchState, listWorktrees, type GitCache, type LocalWorktree, type MergedCheck } from './git'
@@ -58,10 +58,16 @@ export async function scanWorkspace(
   return { board: buildBoard(tasks, git), rootPath }
 }
 
-/** Applies a lane / pending change to the task file, touching only that value. */
+/** Applies a change to the tasks folder: lane / pending touch only that value; createTask never overwrites. */
 export async function applyChange(fs: FsLike, ws: Workspace, c: CommandBody): Promise<void> {
   if (!/^[^/\\]+\.md$/i.test(c.file)) throw new Error(`arquivo inválido: ${c.file}`)
   const path = joinPath(ws.tasksDir, c.file)
+  if (c.type === 'createTask') {
+    const problem = checkNewTask(c.file, c.content)
+    if (problem) throw new Error(problem)
+    if (await fs.stat(path)) throw new Error(`a task ${c.file} já existe`)
+    return fs.writeFile(path, c.content)
+  }
   const text = await readText(fs, path)
   await fs.writeFile(path, c.type === 'setLane' ? withLane(text, c.lane) : withPendingDone(text, c.index, c.done))
 }

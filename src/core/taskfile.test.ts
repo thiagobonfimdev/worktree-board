@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { parseTask, withLane, withPendingDone } from './taskfile'
+import { checkNewTask, newTaskFile, parseTask, withLane, withPendingDone } from './taskfile'
 
 const SAMPLE = `---
 key: ACME-757            # número da task
@@ -96,5 +96,22 @@ describe('withPendingDone', () => {
   })
   it('índice fora do alcance', () => {
     expect(() => withPendingDone(SAMPLE, 5, true)).toThrow(/não existe/)
+  })
+})
+
+describe('nova task', () => {
+  it('gera um arquivo válido que o parser lê de volta, com título que precisa de aspas', () => {
+    const text = newTaskFile({ key: 'DEV-900', title: 'Erro: "x" no relatório # 2', lane: 'todo', type: 'code', problem: 'Algo quebrou.' })
+    const t = parseTask('DEV-900.md', text)
+    expect(t.ok && [t.key, t.title, t.lane, t.type, t.branches, t.pending]).toEqual(['DEV-900', 'Erro: "x" no relatório # 2', 'todo', 'code', [], []])
+    expect(text).toContain('## Problema\n\nAlgo quebrou.\n\n## Solução')
+    expect(checkNewTask('DEV-900.md', text)).toBeNull()
+  })
+  it('recusa nome ruim, key diferente do arquivo e texto inválido', () => {
+    const text = newTaskFile({ key: 'A-1', title: 't', lane: 'todo' })
+    expect(checkNewTask('../A-1.md', text)).toMatch(/inválido/)
+    expect(checkNewTask('B-2.md', text)).toMatch(/não bate/)
+    expect(checkNewTask('A-1.md', 'sem frontmatter')).toMatch(/frontmatter/)
+    expect(checkNewTask('A-1.md', text + 'x'.repeat(20001))).toMatch(/grande/)
   })
 })

@@ -188,3 +188,8 @@ button.link { background: none; border: none; box-shadow: none; color: var(--acc
 .password input { width: 100%; padding-right: 40px; }
 .password .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border: none; background: none; box-shadow: none; color: var(--muted); line-height: 0; }
 .password .eye:hover { color: var(--fg); background: none; }
+.toolbar { padding: 6px 14px 0; }
+.newtask { display: grid; gap: 10px; }
+.newtask .row .field { flex: 1; min-width: 140px; }
+textarea { font: inherit; color: var(--fg); background: var(--glass); border: 1px solid var(--edge); border-radius: 12px; padding: 8px 12px; resize: vertical; outline: none; }
+textarea:focus { border-color: rgba(124, 196, 240, .5); }

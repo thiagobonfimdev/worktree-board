@@ -1,4 +1,4 @@
-import { parse } from 'yaml'
+import { parse, stringify } from 'yaml'
 import { ENVS, LANES, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
 
 // Frontmatter: primeira linha '---' até a próxima linha '---'. Aceita LF e CRLF.
@@ -127,4 +127,24 @@ export function withPendingDone(text: string, index: number, done: boolean): str
   }
   const l = lines[first]
   return replaceAt(text, l.end, l.end, `${eolOf(text)}${' '.repeat(itemIndent + 2)}done: ${done}`)
+}
+
+export const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
+export const MAX_TASK_BYTES = 20000
+
+/** New task file: frontmatter + the four sections, ready to be filled in later by hand or by Claude. */
+export function newTaskFile(t: { key: string; title: string; lane: Lane; type?: string; problem?: string }): string {
+  const fm = stringify({ key: t.key, title: t.title, lane: t.lane, ...(t.type ? { type: t.type } : {}), branches: [], pending: [] })
+  return `---\n${fm}---\n\n## Problema\n\n${(t.problem ?? '').trim()}\n\n## Solução\n\n## Como foi feito\n\n## O que falta\n`
+}
+
+/** Checks a new-task request before it becomes a file: valid name, valid frontmatter, key = file name. */
+export function checkNewTask(file: string, content: string): string | null {
+  const key = file.replace(/\.md$/i, '')
+  if (!/\.md$/i.test(file) || !KEY_RE.test(key)) return `nome de arquivo inválido: ${file}`
+  if (new TextEncoder().encode(content).length > MAX_TASK_BYTES) return 'texto grande demais'
+  const t = parseTask(file, content)
+  if (!t.ok) return t.error
+  if (t.key !== key) return `key ${t.key} não bate com o arquivo ${file}`
+  return null
 }

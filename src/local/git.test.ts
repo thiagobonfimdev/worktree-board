@@ -7,6 +7,7 @@ import { nodeFs } from './nodefs'
 import { branchState, guessRoot, isDirty, listWorktrees, parseIndex } from './git'
 import { scanWorkspace, applyChange } from './scan'
 import type { Workspace } from '../core/types'
+import { newTaskFile } from '../core/taskfile'
 
 const g = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 const commit = (cwd: string, file: string) => {
@@ -139,5 +140,10 @@ describe('git no navegador (via FsLike)', () => {
     await applyChange(fs, ws, { type: 'setLane', file: 'T-1.md', lane: 'tested' })
     expect(readFileSync(join(root, 'tasks', 'T-1.md'), 'utf8')).toBe(before.replace('lane: done', 'lane: tested'))
     await expect(applyChange(fs, ws, { type: 'setLane', file: '../x.md', lane: 'done' })).rejects.toThrow(/inválido/)
+    const content = newTaskFile({ key: 'T-2', title: 'nova', lane: 'todo' })
+    await applyChange(fs, ws, { type: 'createTask', file: 'T-2.md', content })
+    expect(readFileSync(join(root, 'tasks', 'T-2.md'), 'utf8')).toBe(content)
+    await expect(applyChange(fs, ws, { type: 'createTask', file: 'T-1.md', content: newTaskFile({ key: 'T-1', title: 'x', lane: 'todo' }) })).rejects.toThrow(/já existe/)
+    expect(readFileSync(join(root, 'tasks', 'T-1.md'), 'utf8')).toBe(before.replace('lane: done', 'lane: tested'))
   })
 })

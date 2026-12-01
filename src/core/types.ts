@@ -48,7 +48,10 @@ export interface Workspace {
   rootPath?: string
 }
 /** A change requested by an editor; the owner's open tab applies it to the local file. */
-export type CommandBody = { type: 'setLane'; file: string; lane: Lane } | { type: 'setPendingDone'; file: string; index: number; done: boolean }
+export type CommandBody =
+  | { type: 'setLane'; file: string; lane: Lane }
+  | { type: 'setPendingDone'; file: string; index: number; done: boolean }
+  | { type: 'createTask'; file: string; content: string }
 export type Command = CommandBody & { id: string; by: string; byEmail: string; status: 'pending' | 'done' | 'error'; error?: string }
 
 export interface Worktree { path: string; branch: string | null; head: string; main: boolean }

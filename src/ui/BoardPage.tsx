@@ -9,6 +9,8 @@ import { askPermission, fsAccessSupported, githubToken, loadHandle, permission }
 import { applyChange, scanWorkspace, tasksOnlyBoard } from '../local/scan'
 import { BoardView } from './BoardView'
 import { Detail } from './Detail'
+import { NewTask } from './NewTask'
+import { parseTask } from '../core/taskfile'
 
 const RESCAN_MS = 60_000
 
@@ -22,6 +24,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   const [scanning, setScanning] = useState<string | null>(null)
   const [pending, setPending] = useState<Command[]>([])
   const [openFile, setOpenFile] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   const cache = useRef<GitCache>({})
   const wsRef = useRef(ws)
   wsRef.current = ws
@@ -124,8 +127,15 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   }
   const onMove = (file: string, lane: Lane) => change({ type: 'setLane', file, lane })
   const onToggle = (file: string, index: number, done: boolean) => change({ type: 'setPendingDone', file, index, done })
+  const onCreate = (file: string, content: string) => change({ type: 'createTask', file, content })
 
-  const board = snap?.board
+  // tasks asked for but not written yet (the owner's tab writes them): show them as waiting cards
+  const waiting: Card[] = pending.flatMap((c) => {
+    if (c.type !== 'createTask' || snap?.board.cards.some((x) => x.task.file === c.file)) return []
+    const t = parseTask(c.file, c.content)
+    return t.ok ? [{ task: t, branches: [], openPending: [], warnings: [`aguardando ${ws.ownerEmail} abrir o board para criar o arquivo`], highlight: false }] : []
+  })
+  const board = snap?.board && (waiting.length ? { ...snap.board, cards: [...snap.board.cards, ...waiting] } : snap.board)
   const openCard = board?.cards.find((c: Card) => c.task.file === openFile)
   const ownerCanChange = !isOwner || handle !== null
 
@@ -143,6 +153,14 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
           Atualizado {new Date(snap.scannedAt).toLocaleString('pt-BR')} pela pasta de {snap.scannedBy}
           {!canEdit && ' · você tem acesso só de leitura'}
         </div>
+      )}
+      {board && canEdit && ownerCanChange && (
+        <div className="toolbar row">
+          <button className="primary" onClick={() => setCreating(true)}>+ Nova task</button>
+        </div>
+      )}
+      {creating && board && (
+        <NewTask existingKeys={new Set(board.cards.map((c) => c.task.key.toLowerCase()))} onCreate={onCreate} onClose={() => setCreating(false)} />
       )}
       {snap === undefined ? (
         <p className="pad muted">Carregando…</p>
