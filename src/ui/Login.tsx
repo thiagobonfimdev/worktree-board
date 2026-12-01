@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { resetPassword, signIn, signUp } from '../cloud/api'
 
 const messages: Record<string, string> = {
-  'auth/invalid-credential': 'E-mail ou senha incorretos.',
+  'auth/invalid-credential': 'E-mail ou senha incorretos. Ainda não tem conta? Use "Criar conta".',
   'auth/email-already-in-use': 'Já existe conta com esse e-mail. Use "Entrar".',
   'auth/weak-password': 'Senha fraca: use pelo menos 6 caracteres.',
   'auth/invalid-email': 'E-mail inválido.',
@@ -16,6 +16,7 @@ export function Login() {
   const [password, setPassword] = useState('')
   const [msg, setMsg] = useState<{ text: string; error: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -47,7 +48,16 @@ export function Login() {
         </label>
         <label className="field">
           Senha
-          <input type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="password">
+            <input type={show ? 'text' : 'password'} autoComplete={mode === 'in' ? 'current-password' : 'new-password'} required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" className="eye" onClick={() => setShow(!show)} aria-label={show ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={show} title={show ? 'Ocultar senha' : 'Mostrar senha'}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" />
+                <circle cx="12" cy="12" r="3" />
+                {show && <path d="M4 4l16 16" />}
+              </svg>
+            </button>
+          </span>
         </label>
         {mode === 'up' && <p className="muted small">Foi convidado? Crie a conta com o mesmo e-mail do convite.</p>}
         {msg && <p className={msg.error ? 'error-text' : 'muted'}>{msg.text}</p>}

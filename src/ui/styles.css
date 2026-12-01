@@ -184,3 +184,7 @@ button.link { background: none; border: none; box-shadow: none; color: var(--acc
 .members li { display: flex; align-items: center; gap: 8px; }
 .members li span { min-width: 260px; }
 .topbar img { border-radius: 6px; }
+.password { position: relative; display: block; }
+.password input { width: 100%; padding-right: 40px; }
+.password .eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); padding: 4px 8px; border: none; background: none; box-shadow: none; color: var(--muted); line-height: 0; }
+.password .eye:hover { color: var(--fg); background: none; }
