@@ -23,7 +23,10 @@ export function Settings({ ws, onError, onDeleted }: { ws: Workspace; onError: (
       setFolder(h.name)
       const list = await listSubfolders(h)
       setSubs(list)
-      const repos = list.filter((s) => s.isRepo).map((s) => ({ name: s.name, path: s.name }))
+      const found = list.filter((s) => s.isRepo).map((s) => ({ name: s.name, path: s.name }))
+      // keep the chosen repos when they exist in the new folder; otherwise take every repo found
+      const kept = found.filter((r) => ws.repos.some((x) => x.path === r.path))
+      const repos = kept.length ? kept : found
       const tasksDir = list.some((s) => s.name === ws.tasksDir) ? ws.tasksDir : list.find((s) => s.name === 'tasks')?.name ?? ''
       // new folder: the absolute path is detected again on the next scan
       await updateWorkspace(ws.id, { repos, tasksDir, rootPath: deleteField() as unknown as string })
