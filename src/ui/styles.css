@@ -128,7 +128,7 @@ section.pad { margin: 0 10px 10px; border-radius: 20px; background: var(--glass)
 .orphans tr td:first-child { border-radius: 10px 0 0 10px; } .orphans tr td:last-child { border-radius: 0 10px 10px 0; }
 
 /* detail modal */
-.overlay { position: fixed; inset: 0; background: rgba(6, 8, 16, .45); backdrop-filter: blur(8px); display: flex; justify-content: center; align-items: flex-start; padding: 40px; overflow: auto; }
+.overlay { position: fixed; inset: 0; z-index: 100; background: rgba(6, 8, 16, .45); backdrop-filter: blur(8px); display: flex; justify-content: center; align-items: flex-start; padding: 40px; overflow: auto; }
 .detail {
   width: min(900px, 100%); padding: 18px 22px; border-radius: 24px;
   background: linear-gradient(180deg, rgba(36, 41, 62, .74), rgba(22, 25, 38, .74));
