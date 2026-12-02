@@ -107,6 +107,13 @@ describe('filterCards', () => {
   })
 })
 
+describe('raias criadas pelo usuário', () => {
+  it('não têm aviso de merge nem quebram o board', () => {
+    const t = task({ lane: 'review', branches: [{ repo: 'app', branch: 'f', target: 'main' }] })
+    expect(buildBoard([t], git({ f: st({ merged: 'no' }) })).cards[0].warnings).toEqual([])
+  })
+})
+
 describe('gitSummary', () => {
   it('agrega por alvo, development primeiro', () => {
     const t = task({ lane: 'done', branches: [

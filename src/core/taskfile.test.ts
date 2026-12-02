@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { checkNewTask, newTaskFile, parseTask, withLane, withPendingDone } from './taskfile'
+import { checkLanes, DEFAULT_LANES, laneIdFor } from './types'
 
 const SAMPLE = `---
 key: ACME-757            # número da task
@@ -77,6 +78,30 @@ describe('withLane', () => {
   })
   it('rejeita lane inválido', () => {
     expect(() => withLane(SAMPLE, 'qa' as never)).toThrow()
+  })
+  it('aceita só as raias do workspace', () => {
+    expect(withLane(SAMPLE, 'qa', ['todo', 'qa'])).toBe(SAMPLE.replace('lane: done ', 'lane: qa '))
+    expect(() => withLane(SAMPLE, 'production', ['todo', 'qa'])).toThrow(/inválido/)
+  })
+})
+
+describe('raias do workspace', () => {
+  it('parseTask valida contra a lista e usa a primeira como padrão', () => {
+    expect(parseTask('a.md', '---\nkey: A-1\ntitle: t\nlane: qa\n---\n', ['backlog', 'qa']).ok).toBe(true)
+    const none = parseTask('a.md', '---\nkey: A-1\ntitle: t\n---\n', ['backlog', 'qa'])
+    expect(none.ok && none.lane).toBe('backlog')
+    const bad = parseTask('a.md', SAMPLE, ['backlog', 'qa'])
+    expect(!bad.ok && bad.error).toMatch(/lane inválido: done \(use backlog \| qa\)/)
+  })
+  it('laneIdFor e checkLanes', () => {
+    expect(laneIdFor('Em revisão', [])).toBe('em-revisao')
+    expect(laneIdFor('Em revisão', ['em-revisao'])).toBe('em-revisao-2')
+    expect(laneIdFor('!!!', [])).toBe('raia')
+    expect(checkLanes(DEFAULT_LANES)).toBeNull()
+    expect(checkLanes([])).toMatch(/pelo menos uma/)
+    expect(checkLanes([{ id: 'a', label: 'A' }, { id: 'a', label: 'B' }])).toMatch(/repetida/)
+    expect(checkLanes([{ id: 'A b', label: 'x' }])).toMatch(/inválido/)
+    expect(checkLanes([{ id: 'a', label: ' ' }])).toMatch(/vazio/)
   })
 })
 

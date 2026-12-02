@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
-import type { BoardSnapshot, Card, Command, CommandBody, Lane, Workspace } from '../core/types'
+import { lanesOf, type BoardSnapshot, type Card, type Command, type CommandBody, type Lane, type Workspace } from '../core/types'
 import { emailOf, finishCommand, publishBoard, sendCommand, updateWorkspace, watchBoard, watchPendingCommands } from '../cloud/api'
 import { HandleFs } from '../local/fs'
 import type { GitCache } from '../local/git'
@@ -84,7 +84,8 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   scanRef.current = scan
 
   // owner with access: scan now, then every minute while the tab is visible
-  const scanKey = `${ws.tasksDir}|${ws.repos.map((r) => r.path).join(',')}`
+  const lanes = lanesOf(ws)
+  const scanKey = `${ws.tasksDir}|${ws.repos.map((r) => r.path).join(',')}|${lanes.map((l) => l.id).join(',')}`
   useEffect(() => {
     if (!handle) return
     scan()
@@ -143,7 +144,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   // tasks asked for but not written yet (the owner's tab writes them): show them as waiting cards
   const waiting: Card[] = pending.flatMap((c) => {
     if (c.type !== 'createTask' || snap?.board.cards.some((x) => x.task.file === c.file)) return []
-    const t = parseTask(c.file, c.content)
+    const t = parseTask(c.file, c.content, lanes.map((l) => l.id))
     return t.ok ? [{ task: t, branches: [], openPending: [], warnings: [`aguardando ${ws.ownerEmail} abrir o board para criar o arquivo`], highlight: false }] : []
   })
   const board = snap?.board && (waiting.length ? { ...snap.board, cards: [...snap.board.cards, ...waiting] } : snap.board)
@@ -171,7 +172,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
         </div>
       )}
       {creating && board && (
-        <NewTask existingKeys={new Set(board.cards.map((c) => c.task.key.toLowerCase()))} onCreate={onCreate} onClose={() => setCreating(false)} />
+        <NewTask lanes={lanes} existingKeys={new Set(board.cards.map((c) => c.task.key.toLowerCase()))} onCreate={onCreate} onClose={() => setCreating(false)} />
       )}
       {snap === undefined ? (
         <p className="pad muted">Carregando…</p>
@@ -180,10 +181,10 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
           {isOwner ? 'Ainda sem board publicado. Conecte a pasta local em Configurar.' : `${ws.ownerEmail} ainda não publicou o board deste workspace.`}
         </p>
       ) : (
-        <BoardView board={board} repos={ws.repos.map((r) => r.name)} canEdit={canEdit && ownerCanChange} onMove={onMove} onError={onError} onOpen={(c) => setOpenFile(c.task.file)} />
+        <BoardView board={board} lanes={lanes} repos={ws.repos.map((r) => r.name)} canEdit={canEdit && ownerCanChange} onMove={onMove} onError={onError} onOpen={(c) => setOpenFile(c.task.file)} />
       )}
       {openCard && (
-        <Detail card={openCard} canEdit={canEdit && ownerCanChange} onToggle={onToggle} onClose={() => setOpenFile(null)} onError={onError} />
+        <Detail card={openCard} lanes={lanes} canEdit={canEdit && ownerCanChange} onToggle={onToggle} onClose={() => setOpenFile(null)} onError={onError} />
       )}
     </>
   )

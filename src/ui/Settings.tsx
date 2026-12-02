@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { deleteField } from 'firebase/firestore'
-import type { Role, Workspace } from '../core/types'
+import { checkLanes, DEFAULT_LANES, laneIdFor, lanesOf, type LaneDef, type Role, type Workspace } from '../core/types'
 import { deleteWorkspace, setMember, updateWorkspace } from '../cloud/api'
 import { forgetHandle, fsAccessSupported, githubToken, listSubfolders, loadHandle, pickFolder } from '../local/handles'
 
@@ -12,6 +12,22 @@ export function Settings({ ws, onError, onDeleted }: { ws: Workspace; onError: (
   const [role, setRole] = useState<Role>('viewer')
   const [token, setToken] = useState(githubToken.get() ?? '')
   const run = (p: Promise<unknown>) => p.catch((e) => onError((e as Error).message))
+  const [lanes, setLanes] = useState<LaneDef[]>(lanesOf(ws))
+  const [newLane, setNewLane] = useState('')
+  useEffect(() => setLanes(lanesOf(ws)), [JSON.stringify(ws.lanes)])
+  const lanesChanged = JSON.stringify(lanes) !== JSON.stringify(lanesOf(ws))
+  const editLane = (i: number, label: string) => setLanes(lanes.map((l, j) => (j === i ? { ...l, label } : l)))
+  const moveLane = (i: number, d: number) => {
+    const a = [...lanes]
+    ;[a[i], a[i + d]] = [a[i + d], a[i]]
+    setLanes(a)
+  }
+  const saveLanes = () => {
+    const clean = lanes.map((l) => ({ id: l.id, label: l.label.trim() }))
+    const problem = checkLanes(clean)
+    if (problem) return onError(problem)
+    run(updateWorkspace(ws.id, { lanes: clean }))
+  }
 
   useEffect(() => {
     loadHandle(ws.id).then((h) => setFolder(h?.name ?? null), () => {})
@@ -95,6 +111,42 @@ export function Settings({ ws, onError, onDeleted }: { ws: Workspace; onError: (
             <code>{ws.tasksDir || 'nenhuma'}</code>
           )}
         </label>
+      </section>
+
+      <section className="ws">
+        <h3>Raias</h3>
+        <p className="muted">
+          As colunas do board deste workspace, na ordem. O <b>id</b> é o que vai no campo <code>lane</code> do arquivo de task e não muda
+          depois de criado; o nome pode mudar à vontade. Card com uma <code>lane</code> que não está aqui aparece na lista de erros até
+          você recriar a raia ou corrigir o arquivo. Os ids <code>development</code> e <code>production</code> conferem o merge no git.
+        </p>
+        <ul className="lanes-edit">
+          {lanes.map((l, i) => (
+            <li key={l.id}>
+              <input value={l.label} maxLength={40} aria-label={`Nome da raia ${l.id}`} onChange={(e) => editLane(i, e.target.value)} />
+              <code>{l.id}</code>
+              <button disabled={i === 0} onClick={() => moveLane(i, -1)} aria-label="Mover para a esquerda">←</button>
+              <button disabled={i === lanes.length - 1} onClick={() => moveLane(i, 1)} aria-label="Mover para a direita">→</button>
+              <button disabled={lanes.length === 1} onClick={() => setLanes(lanes.filter((_, j) => j !== i))}>Remover</button>
+            </li>
+          ))}
+        </ul>
+        <form className="row" onSubmit={(e) => {
+          e.preventDefault()
+          const label = newLane.trim()
+          if (!label) return
+          setLanes([...lanes, { id: laneIdFor(label, lanes.map((l) => l.id)), label }])
+          setNewLane('')
+        }}>
+          <input placeholder="Nova raia (ex.: Em revisão)" maxLength={40} value={newLane} onChange={(e) => setNewLane(e.target.value)} />
+          <button>Adicionar</button>
+        </form>
+        <div className="row">
+          <button className="primary" disabled={!lanesChanged} onClick={saveLanes}>Salvar raias</button>
+          {lanesChanged && <button onClick={() => setLanes(lanesOf(ws))}>Desfazer</button>}
+          {ws.lanes && <button onClick={() => run(updateWorkspace(ws.id, { lanes: deleteField() as unknown as LaneDef[] }))}>Voltar ao padrão</button>}
+        </div>
+        {!ws.lanes && <p className="muted small">Usando as raias padrão: {DEFAULT_LANES.map((l) => l.label).join(' → ')}.</p>}
       </section>
 
       <section className="ws">

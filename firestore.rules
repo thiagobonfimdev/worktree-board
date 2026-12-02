@@ -11,19 +11,21 @@ service cloud.firestore {
     function canEdit(d) { return isOwner(d) || (isMember(d) && d.members[myEmail()] == 'editor'); }
 
     function validWorkspace(d) {
-      return d.keys().hasOnly(['name', 'owner', 'ownerEmail', 'members', 'memberEmails', 'tasksDir', 'repos', 'rootPath'])
+      return d.keys().hasOnly(['name', 'owner', 'ownerEmail', 'members', 'memberEmails', 'tasksDir', 'repos', 'rootPath', 'lanes'])
         && d.name is string && d.name.size() > 0 && d.name.size() <= 100
         && d.members is map && d.memberEmails is list && d.memberEmails.size() <= 200
         && d.members.keys().hasAll(d.memberEmails) && d.memberEmails.hasAll(d.members.keys())
         && d.members.values().hasOnly(['viewer', 'editor'])
-        && d.tasksDir is string && d.repos is list && d.repos.size() <= 50;
+        && d.tasksDir is string && d.repos is list && d.repos.size() <= 50
+        && (!('lanes' in d) || (d.lanes is list && d.lanes.size() >= 1 && d.lanes.size() <= 20));
     }
 
     function validCommand(c) {
       return c.keys().hasOnly(['type', 'file', 'lane', 'index', 'done', 'content', 'by', 'byEmail', 'status', 'createdAt'])
         && c.by == request.auth.uid && c.byEmail == myEmail() && c.status == 'pending'
         && c.file is string && c.file.matches('^[^/\\\\]+[.][mM][dD]$')
-        && ((c.type == 'setLane' && c.lane in ['todo', 'doing', 'done', 'tested', 'development', 'production'])
+        && (// the lane must exist in the workspace: the owner's tab checks it against ws.lanes before writing
+          (c.type == 'setLane' && c.lane is string && c.lane.matches('^[a-z0-9][a-z0-9_-]{0,31}$'))
           || (c.type == 'setPendingDone' && c.index is int && c.index >= 0 && c.done is bool)
           // new task: the owner's tab re-validates the content and never overwrites an existing file
           || (c.type == 'createTask' && c.content is string && c.content.size() <= 20000

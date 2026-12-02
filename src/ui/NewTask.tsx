@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { LANES, LANE_LABELS, TASK_TYPES, type Lane } from '../core/types'
+import { TASK_TYPES, type Lane, type LaneDef } from '../core/types'
 import { KEY_RE, newTaskFile } from '../core/taskfile'
 
 /** Form for a new card; the parent sends it as a createTask change. */
-export function NewTask({ existingKeys, onCreate, onClose }: {
+export function NewTask({ lanes, existingKeys, onCreate, onClose }: {
+  lanes: LaneDef[]
   existingKeys: Set<string>
   onCreate: (file: string, content: string) => Promise<void>
   onClose: () => void
@@ -11,7 +12,7 @@ export function NewTask({ existingKeys, onCreate, onClose }: {
   const [key, setKey] = useState('')
   const [title, setTitle] = useState('')
   const [type, setType] = useState('')
-  const [lane, setLane] = useState<Lane>('todo')
+  const [lane, setLane] = useState<Lane>(lanes[0].id)
   const [problem, setProblem] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,7 +56,7 @@ export function NewTask({ existingKeys, onCreate, onClose }: {
           <label className="field">
             Raia
             <select value={lane} onChange={(e) => setLane(e.target.value as Lane)}>
-              {LANES.map((l) => <option key={l} value={l}>{LANE_LABELS[l]}</option>)}
+              {lanes.map((l) => <option key={l.id} value={l.id}>{l.label}</option>)}
             </select>
           </label>
         </div>

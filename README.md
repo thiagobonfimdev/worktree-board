@@ -33,7 +33,7 @@ O Worktree Board mostra tudo isso num lugar só, por workspace.
 - **Leitura local pelo navegador**: o dono do workspace escolhe a pasta no Chrome ou Edge (File System Access API). O site lê os arquivos de task e o `.git` dos repositórios direto do disco, monta o board e publica no Firestore. Com **Permitir em todas as visitas**, o Chrome não pergunta de novo.
 - **Convites**: o dono cadastra e-mails como **Leitor** (só vê) ou **Editor** (move cards e marca pendências). A pessoa cria conta com login e senha usando esse e-mail e confirma o e-mail. A mudança de um editor fica na fila até o board do dono estar aberto, que grava no arquivo.
 - **Task**: um arquivo `<pasta de tasks>/<KEY>.md` com frontmatter YAML. Pode ser escrito à mão ou por um agente como o Claude Code.
-- **Raias**: A fazer → Desenvolvimento → Feito no worktree → Testado → Development → Produção. A raia é o campo `lane` do arquivo. Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
+- **Raias**: por padrão, A fazer → Desenvolvimento → Feito no worktree → Testado → Development → Produção. Cada workspace pode ter as suas: em Configurar, o dono renomeia, reordena, cria e remove raias. A raia é o campo `lane` do arquivo (o id da raia). Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
 - **Git como informação**: para cada branch da task, o site mostra se ela existe, se tem worktree, se o worktree está sujo, quantos commits estão à frente e se já está em `origin/<alvo>`. O git nunca move o card sozinho.
 - **Aviso de divergência**: quando a raia e o git discordam. Exemplo: o card está em Produção, mas a branch `main` da task não está em `origin/main`.
 - **Squash merge**: o grafo do git não mostra squash, então o site pergunta à API do GitHub se o PR da branch foi mergeado. Para repositórios privados é preciso um token do GitHub, que fica só no seu navegador. Sem ele, o estado aparece como não confirmado (`?`).
@@ -59,7 +59,7 @@ Busca por key e título, filtro por repositório, por tipo e "só com pendência
 ---
 key: ACME-114                       # obrigatório
 title: Exportar relatório de vendas em CSV   # obrigatório
-lane: development                   # todo | doing | done | tested | development | production
+lane: development                   # id de uma raia do workspace (padrão: todo | doing | done | tested | development | production)
 type: mixed                         # code | db | mixed
 branches:
   - repo: web-app                   # nome do repositório no workspace

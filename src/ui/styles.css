@@ -185,6 +185,10 @@ button.link { background: none; border: none; box-shadow: none; color: var(--acc
 .checks, .members { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
 .members li { display: flex; align-items: center; gap: 8px; }
 .members li span { min-width: 260px; }
+.lanes-edit { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 6px; }
+.lanes-edit li { display: flex; align-items: center; gap: 8px; }
+.lanes-edit input { width: 220px; }
+.lanes-edit code { min-width: 140px; }
 .topbar img { border-radius: 6px; }
 .password { position: relative; display: block; }
 .password input { width: 100%; padding-right: 40px; }

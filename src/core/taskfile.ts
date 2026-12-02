@@ -1,5 +1,5 @@
 import { parse, stringify } from 'yaml'
-import { ENVS, LANES, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
+import { DEFAULT_LANES, ENVS, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
 
 // Frontmatter: primeira linha '---' até a próxima linha '---'. Aceita LF e CRLF.
 const FM = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
@@ -14,7 +14,10 @@ function isObj(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
 }
 
-export function parseTask(file: string, text: string): TaskResult {
+const DEFAULT_IDS = DEFAULT_LANES.map((l) => l.id)
+
+/** laneIds: raias válidas do workspace (padrão: DEFAULT_LANES). */
+export function parseTask(file: string, text: string, laneIds: string[] = DEFAULT_IDS): TaskResult {
   const parts = split(text)
   if (!parts) return { ok: false, file, error: 'Sem frontmatter (bloco --- no início do arquivo)' }
   let data: unknown
@@ -28,8 +31,8 @@ export function parseTask(file: string, text: string): TaskResult {
   const str = (v: unknown) => (typeof v === 'string' || typeof v === 'number') && String(v).trim() !== ''
   if (!str(data.key)) errs.push('key é obrigatório')
   if (!str(data.title)) errs.push('title é obrigatório')
-  const lane = data.lane ?? 'todo'
-  if (!LANES.includes(lane as Lane)) errs.push(`lane inválido: ${String(lane)} (use ${LANES.join(' | ')})`)
+  const lane = String(data.lane ?? laneIds[0])
+  if (!laneIds.includes(lane)) errs.push(`lane inválido: ${lane} (use ${laneIds.join(' | ')})`)
   if (data.type !== undefined && !TASK_TYPES.includes(data.type as never))
     errs.push(`type inválido: ${String(data.type)} (use ${TASK_TYPES.join(' | ')})`)
 
@@ -56,7 +59,7 @@ export function parseTask(file: string, text: string): TaskResult {
   }
   if (errs.length) return { ok: false, file, error: errs.join('; ') }
   return {
-    ok: true, file, key: String(data.key), title: String(data.title), lane: lane as Lane,
+    ok: true, file, key: String(data.key), title: String(data.title), lane,
     type: data.type as never, branches, pending, body: parts.body,
   }
 }
@@ -84,8 +87,8 @@ const replaceAt = (text: string, start: number, end: number, value: string) => t
 // valor escalar de "chave: valor  # comentário" → posição do valor
 const SCALAR = /^(\s*(?:-\s+)?[A-Za-z_]+:[ \t]*)([^#\r\n]*?)([ \t]*(?:#.*)?)$/
 
-export function withLane(text: string, lane: Lane): string {
-  if (!LANES.includes(lane)) throw new Error(`lane inválido: ${lane}`)
+export function withLane(text: string, lane: Lane, laneIds: string[] = DEFAULT_IDS): string {
+  if (!laneIds.includes(lane)) throw new Error(`lane inválido: ${lane}`)
   const lines = fmLines(text)
   const line = lines.find((l) => /^lane:/.test(l.s))
   if (line) {
@@ -139,11 +142,11 @@ export function newTaskFile(t: { key: string; title: string; lane: Lane; type?: 
 }
 
 /** Checks a new-task request before it becomes a file: valid name, valid frontmatter, key = file name. */
-export function checkNewTask(file: string, content: string): string | null {
+export function checkNewTask(file: string, content: string, laneIds: string[] = DEFAULT_IDS): string | null {
   const key = file.replace(/\.md$/i, '')
   if (!/\.md$/i.test(file) || !KEY_RE.test(key)) return `nome de arquivo inválido: ${file}`
   if (new TextEncoder().encode(content).length > MAX_TASK_BYTES) return 'texto grande demais'
-  const t = parseTask(file, content)
+  const t = parseTask(file, content, laneIds)
   if (!t.ok) return t.error
   if (t.key !== key) return `key ${t.key} não bate com o arquivo ${file}`
   return null

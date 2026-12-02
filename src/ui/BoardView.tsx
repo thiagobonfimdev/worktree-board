@@ -1,11 +1,16 @@
 import { useEffect, useState } from 'react'
-import { LANES, LANE_LABELS, TASK_TYPES, ENVS, type Board, type Card, type Lane } from '../core/types'
+import { DEFAULT_LANES, TASK_TYPES, ENVS, type Board, type Card, type Lane, type LaneDef } from '../core/types'
 import { filterCards, gitSummary, pendingLabel, NO_FILTERS, type Filters } from '../core/board'
+
+// raias criadas pelo usuário: cor pela posição (as padrão têm cor no CSS)
+const DEFAULT_IDS = new Set(DEFAULT_LANES.map((l) => l.id))
+const EXTRA_COLORS = ['#f59ec4', '#7fb8ff', '#c9a3ff', '#ffb37a', '#8ee6a8', '#e6d36f']
 
 const fileName = (p: string) => p.split(/[\\/]/).pop()
 
-export function BoardView({ board, repos, canEdit, onMove, onError, onOpen }: {
+export function BoardView({ board, lanes, repos, canEdit, onMove, onError, onOpen }: {
   board: Board
+  lanes: LaneDef[]
   repos: string[]
   canEdit: boolean
   onMove: (file: string, lane: Lane) => Promise<void>
@@ -58,12 +63,13 @@ export function BoardView({ board, repos, canEdit, onMove, onError, onOpen }: {
       </div>
       {board.repoErrors.map((m) => <div key={m} className="banner error">{m}</div>)}
       <div className="board">
-        {LANES.map((lane) => {
+        {lanes.map(({ id: lane, label }, i) => {
           const cards = visible.filter((c) => laneOf(c) === lane)
           return (
             <div
               key={lane}
               className={`lane lane-${lane} ${over === lane ? 'over' : ''}`}
+              style={DEFAULT_IDS.has(lane) ? undefined : ({ '--lane': EXTRA_COLORS[i % EXTRA_COLORS.length] } as React.CSSProperties)}
               onDragOver={(e) => {
                 if (!canEdit) return
                 e.preventDefault()
@@ -73,7 +79,7 @@ export function BoardView({ board, repos, canEdit, onMove, onError, onOpen }: {
               onDrop={(e) => drop(lane, e.dataTransfer.getData('text/plain'))}
             >
               <h2>
-                {LANE_LABELS[lane]} <span className="count">{cards.length}</span>
+                {label} <span className="count">{cards.length}</span>
               </h2>
               {cards.map((c) => (
                 <div

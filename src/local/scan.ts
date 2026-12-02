@@ -1,15 +1,15 @@
 import { buildBoard } from '../core/board'
 import { checkNewTask, parseTask, withLane, withPendingDone } from '../core/taskfile'
-import type { Board, CommandBody, GitState, TaskResult, Workspace } from '../core/types'
+import { lanesOf, type Board, type CommandBody, type GitState, type TaskResult, type Workspace } from '../core/types'
 import { joinPath, readText, type FsLike } from './fs'
 import { branchState, listWorktrees, type GitCache, type LocalWorktree, type MergedCheck } from './git'
 
-export async function readTasks(fs: FsLike, dir: string): Promise<TaskResult[]> {
+export async function readTasks(fs: FsLike, dir: string, laneIds?: string[]): Promise<TaskResult[]> {
   const names = (await fs.readdir(dir)).filter((n) => n.toLowerCase().endsWith('.md') && n.toLowerCase() !== 'readme.md').sort()
   return Promise.all(
     names.map(async (file) => {
       try {
-        return parseTask(file, await readText(fs, joinPath(dir, file)))
+        return parseTask(file, await readText(fs, joinPath(dir, file)), laneIds)
       } catch (e) {
         return { ok: false as const, file, error: (e as Error).message }
       }
@@ -27,7 +27,7 @@ export async function scanWorkspace(
   fs: FsLike, ws: Workspace, mergedByPr?: MergedCheck, cache: GitCache = {},
   onProgress?: (p: { tasks?: TaskResult[]; done: number; total: number }) => void,
 ): Promise<{ board: Board; rootPath?: string }> {
-  const tasks = await readTasks(fs, ws.tasksDir)
+  const tasks = await readTasks(fs, ws.tasksDir, laneIdsOf(ws))
   let rootPath = ws.rootPath
   const git: GitState = {}
   const wts: Record<string, LocalWorktree[]> = {}
@@ -58,16 +58,18 @@ export async function scanWorkspace(
   return { board: buildBoard(tasks, git), rootPath }
 }
 
+const laneIdsOf = (ws: Workspace) => lanesOf(ws).map((l) => l.id)
+
 /** Applies a change to the tasks folder: lane / pending touch only that value; createTask never overwrites. */
 export async function applyChange(fs: FsLike, ws: Workspace, c: CommandBody): Promise<void> {
   if (!/^[^/\\]+\.md$/i.test(c.file)) throw new Error(`arquivo inválido: ${c.file}`)
   const path = joinPath(ws.tasksDir, c.file)
   if (c.type === 'createTask') {
-    const problem = checkNewTask(c.file, c.content)
+    const problem = checkNewTask(c.file, c.content, laneIdsOf(ws))
     if (problem) throw new Error(problem)
     if (await fs.stat(path)) throw new Error(`a task ${c.file} já existe`)
     return fs.writeFile(path, c.content)
   }
   const text = await readText(fs, path)
-  await fs.writeFile(path, c.type === 'setLane' ? withLane(text, c.lane) : withPendingDone(text, c.index, c.done))
+  await fs.writeFile(path, c.type === 'setLane' ? withLane(text, c.lane, laneIdsOf(ws)) : withPendingDone(text, c.index, c.done))
 }

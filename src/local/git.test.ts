@@ -145,5 +145,15 @@ describe('git no navegador (via FsLike)', () => {
     expect(readFileSync(join(root, 'tasks', 'T-2.md'), 'utf8')).toBe(content)
     await expect(applyChange(fs, ws, { type: 'createTask', file: 'T-1.md', content: newTaskFile({ key: 'T-1', title: 'x', lane: 'todo' }) })).rejects.toThrow(/já existe/)
     expect(readFileSync(join(root, 'tasks', 'T-1.md'), 'utf8')).toBe(before.replace('lane: done', 'lane: tested'))
+
+    // raias próprias do workspace: o arquivo com lane fora da lista vira erro, e só ids da lista são gravados
+    const custom: Workspace = { ...ws, lanes: [{ id: 'tested', label: 'Testado' }, { id: 'review', label: 'Revisão' }] }
+    const res = await scanWorkspace(fs, custom)
+    expect(res.board.cards.map((c) => c.task.key)).toEqual(['T-1'])
+    expect(res.board.errors.map((e) => e.file)).toEqual(['T-2.md'])
+    await applyChange(fs, custom, { type: 'setLane', file: 'T-1.md', lane: 'review' })
+    expect(readFileSync(join(root, 'tasks', 'T-1.md'), 'utf8')).toBe(before.replace('lane: done', 'lane: review'))
+    await expect(applyChange(fs, custom, { type: 'setLane', file: 'T-1.md', lane: 'done' })).rejects.toThrow(/inválido/)
+    await expect(applyChange(fs, custom, { type: 'createTask', file: 'T-3.md', content: newTaskFile({ key: 'T-3', title: 'x', lane: 'todo' }) })).rejects.toThrow(/lane inválido/)
   })
 })

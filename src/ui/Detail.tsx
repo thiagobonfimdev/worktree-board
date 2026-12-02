@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { marked } from 'marked'
-import { LANE_LABELS, type Card } from '../core/types'
+import { laneLabel, type Card, type LaneDef } from '../core/types'
 import { GitBadges } from './BoardView'
 
 // HTML cru dentro do Markdown aparece como texto, nunca como HTML.
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 marked.use({ renderer: { html: ({ text }) => escape(text) } })
 
-export function Detail({ card, canEdit, onToggle, onClose, onError }: {
+export function Detail({ card, lanes, canEdit, onToggle, onClose, onError }: {
   card: Card
+  lanes: LaneDef[]
   canEdit: boolean
   onToggle: (file: string, index: number, done: boolean) => Promise<void>
   onClose: () => void
@@ -33,7 +34,7 @@ export function Detail({ card, canEdit, onToggle, onClose, onError }: {
       <div className="detail" onClick={(e) => e.stopPropagation()}>
         <header>
           <div>
-            <span className="key">{t.key}</span> <span className="muted">{LANE_LABELS[t.lane]}{t.type ? ` · ${t.type}` : ''}</span>
+            <span className="key">{t.key}</span> <span className="muted">{laneLabel(lanes, t.lane)}{t.type ? ` · ${t.type}` : ''}</span>
           </div>
           <button onClick={onClose}>Fechar</button>
         </header>
