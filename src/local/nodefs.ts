@@ -16,6 +16,8 @@ export function nodeFs(root: string): FsLike {
   return {
     readFile: (p) => wrap(p, async () => new Uint8Array(await fsp.readFile(abs(p)))),
     writeFile: (p, d) => fsp.writeFile(abs(p), d, 'utf8'),
+    mkdir: async (p) => void (await fsp.mkdir(abs(p), { recursive: true })),
+    remove: (p) => fsp.unlink(abs(p)),
     readdir: (p) => wrap(p, () => fsp.readdir(abs(p))),
     stat: async (p) => {
       try {

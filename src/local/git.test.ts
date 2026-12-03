@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeAll } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, writeFileSync, appendFileSync, realpathSync, readFileSync, mkdirSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, appendFileSync, realpathSync, readFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nodeFs } from './nodefs'
 import { branchState, guessRoot, isDirty, listWorktrees, parseIndex } from './git'
 import { scanWorkspace, applyChange, readTasks, tasksOnlyBoard } from './scan'
-import type { Workspace } from '../core/types'
-import { newTaskFile } from '../core/taskfile'
+import type { Task, Workspace } from '../core/types'
+import { newTaskFile, parseTask } from '../core/taskfile'
 
 const g = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8' })
 const commit = (cwd: string, file: string) => {
@@ -163,6 +163,20 @@ describe('git no navegador (via FsLike)', () => {
     await applyChange(fs, custom, { type: 'setLane', file: 'T-1.md', lane: 'review' })
     expect(readFileSync(join(root, 'tasks', 'T-1.md'), 'utf8')).toBe(before.replace('lane: done', 'lane: review'))
     await expect(applyChange(fs, custom, { type: 'setLane', file: 'T-1.md', lane: 'done' })).rejects.toThrow(/inválido/)
+    // edição e exclusão (vai para .excluidas, não some)
+    const t2 = readFileSync(join(root, 'tasks', 'T-2.md'), 'utf8')
+    const body = (parseTask('T-2.md', t2) as Task).body
+    await applyChange(fs, ws, { type: 'editTask', file: 'T-2.md', title: 'nova: editada', cycle: '7', taskType: 'db', body: '\noi\n', baseBody: body })
+    const edited = parseTask('T-2.md', readFileSync(join(root, 'tasks', 'T-2.md'), 'utf8')) as Task
+    expect([edited.title, edited.cycle, edited.type, edited.body]).toEqual(['nova: editada', '7', 'db', '\noi\n'])
+    await expect(applyChange(fs, ws, { type: 'editTask', file: 'T-2.md', title: 'x', cycle: '', taskType: '', body: '', baseBody: body })).rejects.toThrow(/mudou/)
+    const beforeDelete = readFileSync(join(root, 'tasks', 'T-2.md'), 'utf8')
+    await applyChange(fs, ws, { type: 'deleteTask', file: 'T-2.md' })
+    expect(existsSync(join(root, 'tasks', 'T-2.md'))).toBe(false)
+    const trash = readdirSync(join(root, 'tasks', '.excluidas'))
+    expect(trash).toHaveLength(1)
+    expect(readFileSync(join(root, 'tasks', '.excluidas', trash[0]), 'utf8')).toBe(beforeDelete)
+    expect((await readTasks(fs, 'tasks')).map((t) => t.file)).toEqual(['T-1.md'])
     await expect(applyChange(fs, custom, { type: 'createTask', file: 'T-3.md', content: newTaskFile({ key: 'T-3', title: 'x', lane: 'todo' }) })).rejects.toThrow(/lane inválido/)
   })
 })

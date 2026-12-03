@@ -6,6 +6,8 @@ export interface FsLike {
   readdir(path: string): Promise<string[]>
   /** null when the path does not exist */
   stat(path: string): Promise<Stat | null>
+  mkdir(path: string): Promise<void>
+  remove(path: string): Promise<void>
 }
 
 export const joinPath = (...parts: string[]) => parts.filter(Boolean).join('/').replace(/\/+/g, '/').replace(/^\.?\//, '')
@@ -53,6 +55,17 @@ export class HandleFs implements FsLike {
     const w = await (await this.file(path, true)).createWritable()
     await w.write(data)
     await w.close()
+  }
+
+  async mkdir(path: string) {
+    let d = this.root
+    for (const part of joinPath(path).split('/').filter(Boolean)) d = await d.getDirectoryHandle(part, { create: true })
+  }
+
+  async remove(path: string) {
+    path = joinPath(path)
+    const i = path.lastIndexOf('/')
+    await (await this.dir(i < 0 ? '' : path.slice(0, i))).removeEntry(path.slice(i + 1))
   }
 
   async readdir(path: string) {

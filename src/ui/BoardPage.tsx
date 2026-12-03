@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { User } from 'firebase/auth'
-import { lanesOf, type BoardSnapshot, type Card, type Command, type CommandBody, type Lane, type Workspace } from '../core/types'
+import { lanesOf, type BoardSnapshot, type Card, type Command, type CommandBody, type Lane, type TaskEdit, type Workspace } from '../core/types'
 import { emailOf, finishCommand, publishBoard, sendCommand, updateWorkspace, watchBoard, watchCommands } from '../cloud/api'
 import { HandleFs } from '../local/fs'
 import type { GitCache } from '../local/git'
@@ -168,6 +168,8 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
   const onMove = (file: string, lane: Lane) => change({ type: 'setLane', file, lane })
   const onToggle = (file: string, index: number, done: boolean) => change({ type: 'setPendingDone', file, index, done })
   const onCreate = (file: string, content: string) => change({ type: 'createTask', file, content })
+  const onEdit = (file: string, e: TaskEdit, baseBody: string) => change({ type: 'editTask', file, ...e, baseBody })
+  const onDelete = (file: string) => change({ type: 'deleteTask', file })
 
   // my new tasks until they reach the published board: waiting for the owner's tab, or written and waiting for the next publish
   const recent = (c: Command) => (c.createdAt?.toMillis() ?? Date.now()) > Date.now() - 10 * 60_000
@@ -179,7 +181,10 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
     return t.ok ? [{ task: t, branches: [], openPending: [], warnings: [note], highlight: false }] : []
   })
   const failed = isOwner ? [] : cmds.filter((c) => c.status === 'error' && (c.createdAt?.toMillis() ?? 0) > mountedAt.current)
-  const board = snap?.board && (waiting.length ? { ...snap.board, cards: [...snap.board.cards, ...waiting] } : snap.board)
+  // my deletions hide the card right away; the owner's tab moves the file later
+  const deleting = new Set(pending.flatMap((c) => (c.type === 'deleteTask' ? [c.file] : [])))
+  const board = snap?.board && (waiting.length || deleting.size
+    ? { ...snap.board, cards: [...snap.board.cards.filter((c) => !deleting.has(c.task.file)), ...waiting] } : snap.board)
   // a remembered cycle with no task left falls back to all
   const shownCycle = cycle && cycle !== NO_CYCLE && !board?.cards.some((c) => c.task.cycle === cycle) ? '' : cycle
   const openCard = board?.cards.find((c: Card) => c.task.file === openFile)
@@ -219,7 +224,7 @@ export function BoardPage({ ws, user, onError }: { ws: Workspace; user: User; on
         <BoardView board={board} lanes={lanes} cycle={shownCycle} onCycle={chooseCycle} repos={ws.repos.map((r) => r.name)} canEdit={canEdit && ownerCanChange} onMove={onMove} onError={onError} onOpen={(c) => setOpenFile(c.task.file)} />
       )}
       {openCard && (
-        <Detail card={openCard} lanes={lanes} canEdit={canEdit && ownerCanChange} onToggle={onToggle} onClose={() => setOpenFile(null)} onError={onError} />
+        <Detail card={openCard} lanes={lanes} canEdit={canEdit && ownerCanChange} onToggle={onToggle} onEdit={onEdit} onDelete={onDelete} onClose={() => setOpenFile(null)} onError={onError} />
       )}
     </>
   )

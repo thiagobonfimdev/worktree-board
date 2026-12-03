@@ -62,6 +62,12 @@ export type CommandBody =
   | { type: 'setLane'; file: string; lane: Lane }
   | { type: 'setPendingDone'; file: string; index: number; done: boolean }
   | { type: 'createTask'; file: string; content: string }
+  /** baseBody: the text the editor started from; the owner's tab refuses the edit if the file changed meanwhile */
+  | ({ type: 'editTask'; file: string; baseBody: string } & TaskEdit)
+  /** the owner's tab moves the file to <tasks>/.excluidas/, never deletes it for good */
+  | { type: 'deleteTask'; file: string }
+/** Fields an editor can change on a task; '' removes cycle / taskType. */
+export interface TaskEdit { title: string; cycle: string; taskType: string; body: string }
 export type Command = CommandBody & {
   id: string; by: string; byEmail: string; status: 'pending' | 'done' | 'error'; error?: string
   /** Firestore Timestamp; null while the write is local */

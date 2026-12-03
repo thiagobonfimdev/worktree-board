@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { checkNewTask, newTaskFile, parseTask, withLane, withPendingDone } from './taskfile'
+import { checkNewTask, newTaskFile, parseTask, withEdit, withLane, withPendingDone } from './taskfile'
 import { checkLanes, DEFAULT_LANES, laneIdFor } from './types'
 
 const SAMPLE = `---
@@ -82,6 +82,33 @@ describe('withLane', () => {
   it('aceita só as raias do workspace', () => {
     expect(withLane(SAMPLE, 'qa', ['todo', 'qa'])).toBe(SAMPLE.replace('lane: done ', 'lane: qa '))
     expect(() => withLane(SAMPLE, 'production', ['todo', 'qa'])).toThrow(/inválido/)
+  })
+})
+
+describe('withEdit', () => {
+  const base = parseTask('a.md', SAMPLE)
+  const body = base.ok ? base.body : ''
+  const cur = { title: base.ok ? base.title : '', cycle: '', taskType: base.ok ? base.type ?? '' : '', body }
+  it('sem mudança devolve o arquivo igual', () => {
+    expect(withEdit(SAMPLE, cur, body)).toBe(SAMPLE)
+  })
+  it('troca título com dois-pontos, põe cycle, tira type e troca o corpo; o resto fica igual', () => {
+    const out = withEdit(SAMPLE, { title: 'Novo: título # 2', cycle: '13', taskType: '', body: '\nnovo corpo\n' }, body)
+    const t = parseTask('a.md', out)
+    expect(t.ok && [t.title, t.cycle, t.type, t.body, t.lane, t.branches.length, t.pending.length]).toEqual(
+      ['Novo: título # 2', '13', undefined, '\nnovo corpo\n', 'done', base.ok && base.branches.length, base.ok && base.pending.length])
+    expect(out).toContain('lane: done              # raia')
+  })
+  it('recusa se o arquivo mudou desde que o editor abriu', () => {
+    expect(() => withEdit(SAMPLE, cur, 'outro corpo')).toThrow(/mudou/)
+  })
+  it('recusa título vazio e type inválido', () => {
+    expect(() => withEdit(SAMPLE, { ...cur, title: ' ' }, body)).toThrow(/obrigatório/)
+    expect(() => withEdit(SAMPLE, { ...cur, taskType: 'x' }, body)).toThrow(/inválido/)
+  })
+  it('título em várias linhas: recusa em vez de estragar', () => {
+    const text = '---\nkey: A-1\ntitle: >\n  linha um\n  linha dois\n---\ncorpo\n'
+    expect(() => withEdit(text, { title: 'novo', cycle: '', taskType: '', body: 'corpo\n' }, 'corpo\n')).toThrow(/à mão/)
   })
 })
 

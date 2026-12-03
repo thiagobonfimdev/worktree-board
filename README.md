@@ -31,7 +31,7 @@ O Worktree Board mostra tudo isso num lugar só, por workspace.
 
 - **Workspace**: um grupo de repositórios mais uma pasta de tasks, ligado a uma pasta do seu computador.
 - **Leitura local pelo navegador**: o dono do workspace escolhe a pasta no Chrome ou Edge (File System Access API). O site lê os arquivos de task e o `.git` dos repositórios direto do disco, monta o board e publica no Firestore. Com **Permitir em todas as visitas**, o Chrome não pergunta de novo.
-- **Convites**: o dono cadastra e-mails como **Leitor** (só vê) ou **Editor** (move cards e marca pendências). A pessoa cria conta com login e senha usando esse e-mail e confirma o e-mail. A mudança de um editor fica na fila até o board do dono estar aberto, que grava no arquivo e republica na hora; a task nova aparece para o editor como "aguardando" até entrar no board, e um erro (ex.: task que já existe) aparece em vermelho.
+- **Convites**: o dono cadastra e-mails como **Leitor** (só vê) ou **Editor** (cria, edita, exclui e move cards, e marca pendências). A pessoa cria conta com login e senha usando esse e-mail e confirma o e-mail. A mudança de um editor fica na fila até o board do dono estar aberto, que grava no arquivo e republica na hora; a task nova aparece para o editor como "aguardando" até entrar no board, e um erro (ex.: task que já existe) aparece em vermelho.
 - **Task**: um arquivo `<pasta de tasks>/<KEY>.md` com frontmatter YAML. Pode ser escrito à mão ou por um agente como o Claude Code.
 - **Raias**: por padrão, A fazer → Desenvolvimento → Feito no worktree → Testado → Development → Produção. Cada workspace pode ter as suas: em Configurar, o dono renomeia, reordena, cria e remove raias. A raia é o campo `lane` do arquivo (o id da raia). Arrastar o card troca só esse campo, e o resto do arquivo fica intacto byte a byte.
 - **Git como informação**: para cada branch da task, o site mostra se ela existe, se tem worktree, se o worktree está sujo, quantos commits estão à frente e se já está em `origin/<alvo>`. O git nunca move o card sozinho.
@@ -85,7 +85,7 @@ Modelo completo em [`docs/TASK-TEMPLATE.md`](docs/TASK-TEMPLATE.md). Um arquivo 
 
 ## Segurança
 
-- O site **nunca escreve em repositório**: lê o `.git` e grava só nos arquivos de task, e só dois campos (`lane` e `pending[].done`).
+- O site **nunca escreve em repositório**: lê o `.git` e grava só na pasta de tasks. Mover card e marcar pendência trocam só aquele valor. Editar troca só título, cycle, tipo e o texto, e é recusado se o arquivo mudou desde que a pessoa abriu. Excluir move o arquivo para `tasks/.excluidas/`, de onde dá para recuperar.
 - O acesso é controlado pelas regras do Firestore ([`firestore.rules`](firestore.rules)): só o dono publica o board e muda o workspace; convidados precisam de e-mail confirmado; só editores criam pedidos de mudança, validados campo a campo.
 - O token do GitHub e o acesso à pasta ficam só no navegador do dono, nunca no Firebase.
 - HTML dentro do Markdown aparece como texto; links abrem em outra aba.

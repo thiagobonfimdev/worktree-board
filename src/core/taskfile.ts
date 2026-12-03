@@ -1,5 +1,5 @@
 import { parse, stringify } from 'yaml'
-import { DEFAULT_LANES, ENVS, TASK_TYPES, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
+import { DEFAULT_LANES, ENVS, TASK_TYPES, type TaskEdit, type Lane, type Pending, type TaskBranch, type TaskResult } from './types'
 
 // Frontmatter: primeira linha '---' até a próxima linha '---'. Aceita LF e CRLF.
 const FM = /^﻿?---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/
@@ -131,6 +131,48 @@ export function withPendingDone(text: string, index: number, done: boolean): str
   }
   const l = lines[first]
   return replaceAt(text, l.end, l.end, `${eolOf(text)}${' '.repeat(itemIndent + 2)}done: ${done}`)
+}
+
+// valor YAML de uma linha: número puro para cycle, senão o que o yaml escolher (aspas quando precisa)
+const yamlScalar = (v: string) => (/^\d+$/.test(v) ? v : stringify(v, { lineWidth: 0 }).trimEnd())
+
+/** Troca a linha inteira `key: valor` do frontmatter (null remove; ausente entra depois de title). */
+function setLine(text: string, key: string, value: string | null): string {
+  const lines = fmLines(text)
+  const line = lines.find((l) => l.s.startsWith(`${key}:`))
+  const eol = eolOf(text)
+  if (line) {
+    if (value === null) {
+      const next = lines[lines.indexOf(line) + 1]
+      return text.slice(0, line.start) + text.slice(next ? next.start : line.end + eol.length)
+    }
+    return replaceAt(text, line.start, line.end, `${key}: ${value}`)
+  }
+  if (value === null) return text
+  const after = lines.find((l) => l.s.startsWith('title:')) ?? lines.find((l) => l.s.startsWith('key:')) ?? lines[0]
+  return replaceAt(text, after.end, after.end, `${eol}${key}: ${value}`)
+}
+
+/** Edição do editor: só title, cycle, type e o texto depois do frontmatter. Campos iguais não são tocados. */
+export function withEdit(text: string, e: TaskEdit, baseBody: string, laneIds: string[] = DEFAULT_IDS): string {
+  const cur = parseTask('', text, laneIds)
+  if (!cur.ok) throw new Error(`o arquivo atual tem erro: ${cur.error}`)
+  if (cur.body !== baseBody) throw new Error('a task mudou desde que foi aberta; abra de novo e refaça a edição')
+  const title = e.title.trim()
+  const cycle = e.cycle.trim()
+  if (!title) throw new Error('título é obrigatório')
+  if (e.taskType && !TASK_TYPES.includes(e.taskType as never)) throw new Error(`type inválido: ${e.taskType}`)
+  let out = text
+  if (title !== cur.title) out = setLine(out, 'title', yamlScalar(title))
+  if (cycle !== (cur.cycle ?? '')) out = setLine(out, 'cycle', cycle ? yamlScalar(cycle) : null)
+  if (e.taskType !== (cur.type ?? '')) out = setLine(out, 'type', e.taskType || null)
+  if (e.body !== cur.body) out = out.slice(0, out.length - cur.body.length) + e.body
+  // títulos em várias linhas (title: >) e afins: confere o resultado em vez de adivinhar
+  const check = parseTask('', out, laneIds)
+  if (!check.ok || check.title !== title || (check.cycle ?? '') !== cycle || (check.type ?? '') !== e.taskType || check.body !== e.body)
+    throw new Error('não consegui aplicar a edição sem mexer no resto do arquivo; edite o arquivo à mão')
+  if (new TextEncoder().encode(out).length > MAX_TASK_BYTES) throw new Error('texto grande demais')
+  return out
 }
 
 export const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/

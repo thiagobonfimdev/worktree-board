@@ -1,5 +1,5 @@
 import { buildBoard } from '../core/board'
-import { checkNewTask, parseTask, withLane, withPendingDone } from '../core/taskfile'
+import { checkNewTask, parseTask, withEdit, withLane, withPendingDone } from '../core/taskfile'
 import { lanesOf, type Board, type CommandBody, type GitState, type TaskResult, type Workspace } from '../core/types'
 import { joinPath, readText, type FsLike } from './fs'
 import { branchState, listWorktrees, type GitCache, type LocalWorktree, type MergedCheck } from './git'
@@ -61,6 +61,7 @@ export async function scanWorkspace(
   return { board: buildBoard(tasks, git), rootPath }
 }
 
+export const TRASH_DIR = '.excluidas'
 const laneIdsOf = (ws: Workspace) => lanesOf(ws).map((l) => l.id)
 
 /** Applies a change to the tasks folder: lane / pending touch only that value; createTask never overwrites. */
@@ -74,5 +75,15 @@ export async function applyChange(fs: FsLike, ws: Workspace, c: CommandBody): Pr
     return fs.writeFile(path, c.content)
   }
   const text = await readText(fs, path)
-  await fs.writeFile(path, c.type === 'setLane' ? withLane(text, c.lane, laneIdsOf(ws)) : withPendingDone(text, c.index, c.done))
+  if (c.type === 'deleteTask') {
+    // recoverable: the copy goes to .excluidas/ (not read as a task) before the file is removed
+    const trash = joinPath(ws.tasksDir, TRASH_DIR)
+    await fs.mkdir(trash)
+    await fs.writeFile(joinPath(trash, c.file.replace(/\.md$/i, `.${Date.now()}.md`)), text)
+    return fs.remove(path)
+  }
+  await fs.writeFile(path,
+    c.type === 'setLane' ? withLane(text, c.lane, laneIdsOf(ws))
+      : c.type === 'editTask' ? withEdit(text, c, c.baseBody, laneIdsOf(ws))
+        : withPendingDone(text, c.index, c.done))
 }
