@@ -29,6 +29,8 @@ export interface Task {
   title: string
   lane: Lane
   type?: TaskType
+  /** cycle do Linear (ex.: 12); um kanban por cycle */
+  cycle?: string
   branches: TaskBranch[]
   pending: Pending[]
   body: string
@@ -60,7 +62,11 @@ export type CommandBody =
   | { type: 'setLane'; file: string; lane: Lane }
   | { type: 'setPendingDone'; file: string; index: number; done: boolean }
   | { type: 'createTask'; file: string; content: string }
-export type Command = CommandBody & { id: string; by: string; byEmail: string; status: 'pending' | 'done' | 'error'; error?: string }
+export type Command = CommandBody & {
+  id: string; by: string; byEmail: string; status: 'pending' | 'done' | 'error'; error?: string
+  /** Firestore Timestamp; null while the write is local */
+  createdAt?: { toMillis(): number } | null
+}
 
 export interface Worktree { path: string; branch: string | null; head: string; main: boolean }
 /** merged: yes/no, ou unconfirmed quando não dá para saber (squash sem gh, alvo ausente) */

@@ -17,9 +17,12 @@ export async function readTasks(fs: FsLike, dir: string, laneIds?: string[]): Pr
   )
 }
 
-/** Board from the task files only (no git yet): quick first paint while git is read. */
-export function tasksOnlyBoard(ws: Workspace, tasks: TaskResult[]): Board {
-  return buildBoard(tasks, Object.fromEntries(ws.repos.map((r) => [r.name, { name: r.name, worktrees: [], branches: {} }])))
+/** Board from the task files only, keeping the git info of `prev` (the last published board): quick paint while git is read again. */
+export function tasksOnlyBoard(ws: Workspace, tasks: TaskResult[], prev?: Board): Board {
+  const git: GitState = Object.fromEntries(ws.repos.map((r) => [r.name, { name: r.name, worktrees: [], branches: {} }]))
+  for (const c of prev?.cards ?? []) for (const b of c.branches) if (b.state && git[b.repo]) git[b.repo].branches[b.branch] = b.state
+  const board = buildBoard(tasks, git)
+  return prev ? { ...board, orphans: prev.orphans, repoErrors: prev.repoErrors } : board
 }
 
 /** Reads every task file and the git state of the branches they name. */

@@ -33,6 +33,7 @@ export function parseTask(file: string, text: string, laneIds: string[] = DEFAUL
   if (!str(data.title)) errs.push('title é obrigatório')
   const lane = String(data.lane ?? laneIds[0])
   if (!laneIds.includes(lane)) errs.push(`lane inválido: ${lane} (use ${laneIds.join(' | ')})`)
+  if (data.cycle != null && !str(data.cycle)) errs.push('cycle deve ser texto ou número')
   if (data.type !== undefined && !TASK_TYPES.includes(data.type as never))
     errs.push(`type inválido: ${String(data.type)} (use ${TASK_TYPES.join(' | ')})`)
 
@@ -60,7 +61,7 @@ export function parseTask(file: string, text: string, laneIds: string[] = DEFAUL
   if (errs.length) return { ok: false, file, error: errs.join('; ') }
   return {
     ok: true, file, key: String(data.key), title: String(data.title), lane,
-    type: data.type as never, branches, pending, body: parts.body,
+    type: data.type as never, cycle: str(data.cycle) ? String(data.cycle).trim() : undefined, branches, pending, body: parts.body,
   }
 }
 
@@ -136,8 +137,8 @@ export const KEY_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 export const MAX_TASK_BYTES = 20000
 
 /** New task file: frontmatter + the four sections, ready to be filled in later by hand or by Claude. */
-export function newTaskFile(t: { key: string; title: string; lane: Lane; type?: string; problem?: string }): string {
-  const fm = stringify({ key: t.key, title: t.title, lane: t.lane, ...(t.type ? { type: t.type } : {}), branches: [], pending: [] })
+export function newTaskFile(t: { key: string; title: string; lane: Lane; cycle?: string; type?: string; problem?: string }): string {
+  const fm = stringify({ key: t.key, title: t.title, lane: t.lane, ...(t.cycle ? { cycle: t.cycle } : {}), ...(t.type ? { type: t.type } : {}), branches: [], pending: [] })
   return `---\n${fm}---\n\n## Problema\n\n${(t.problem ?? '').trim()}\n\n## Solução\n\n## Como foi feito\n\n## O que falta\n`
 }
 

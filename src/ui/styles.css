@@ -57,6 +57,10 @@ h3 { font-size: 15px; font-weight: 600; }
   margin-right: 8px; font-size: 15px; letter-spacing: .01em;
   color: var(--fg);
 }
+.cycles { display: flex; gap: 6px; padding: 10px 14px 0; flex-wrap: wrap; }
+.cycles button { border-radius: 999px; }
+.cycles button.active { background: color-mix(in srgb, var(--accent) 28%, transparent); border-color: color-mix(in srgb, var(--accent) 60%, transparent); color: var(--fg); }
+.cycles .count { color: var(--muted); margin-left: 4px; }
 .filters { display: flex; gap: 8px; align-items: center; padding: 10px 14px; flex-wrap: wrap; }
 .filters label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .pad { padding: 12px 14px; }

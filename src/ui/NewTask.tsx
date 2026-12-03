@@ -3,8 +3,10 @@ import { TASK_TYPES, type Lane, type LaneDef } from '../core/types'
 import { KEY_RE, newTaskFile } from '../core/taskfile'
 
 /** Form for a new card; the parent sends it as a createTask change. */
-export function NewTask({ lanes, existingKeys, onCreate, onClose }: {
+export function NewTask({ lanes, cycles, cycle: initialCycle, existingKeys, onCreate, onClose }: {
   lanes: LaneDef[]
+  cycles: string[]
+  cycle: string
   existingKeys: Set<string>
   onCreate: (file: string, content: string) => Promise<void>
   onClose: () => void
@@ -14,6 +16,7 @@ export function NewTask({ lanes, existingKeys, onCreate, onClose }: {
   const [type, setType] = useState('')
   const [lane, setLane] = useState<Lane>(lanes[0].id)
   const [problem, setProblem] = useState('')
+  const [cycle, setCycle] = useState(initialCycle)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -25,7 +28,7 @@ export function NewTask({ lanes, existingKeys, onCreate, onClose }: {
     if (!title.trim()) return setError('Título é obrigatório.')
     setBusy(true)
     try {
-      await onCreate(`${k}.md`, newTaskFile({ key: k, title: title.trim(), lane, type: type || undefined, problem }))
+      await onCreate(`${k}.md`, newTaskFile({ key: k, title: title.trim(), lane, cycle: cycle.trim() || undefined, type: type || undefined, problem }))
       onClose()
     } catch (err) {
       setError((err as Error).message)
@@ -52,6 +55,11 @@ export function NewTask({ lanes, existingKeys, onCreate, onClose }: {
               <option value="">—</option>
               {TASK_TYPES.map((t) => <option key={t}>{t}</option>)}
             </select>
+          </label>
+          <label className="field">
+            Cycle
+            <input list="cycles" placeholder="ex.: 12" value={cycle} onChange={(e) => setCycle(e.target.value)} />
+            <datalist id="cycles">{cycles.map((c) => <option key={c} value={c} />)}</datalist>
           </label>
           <label className="field">
             Raia

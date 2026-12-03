@@ -2,7 +2,7 @@ import {
   createUserWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, signInWithEmailAndPassword, signOut, type User,
 } from 'firebase/auth'
 import {
-  addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, getDocs,
+  addDoc, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, setDoc, updateDoc, where, writeBatch, getDocs, orderBy, limit,
 } from 'firebase/firestore'
 import type { BoardSnapshot, Command, CommandBody, Role, Workspace } from '../core/types'
 import { auth, db } from './firebase'
@@ -74,11 +74,11 @@ const cmdCol = (wsId: string) => collection(db, 'workspaces', wsId, 'commands')
 export const sendCommand = (wsId: string, user: User, body: CommandBody) =>
   addDoc(cmdCol(wsId), { ...body, by: user.uid, byEmail: emailOf(user), status: 'pending', createdAt: serverTimestamp() })
 
-/** Owner: pending changes from editors. Others: my own pending changes. */
-export function watchPendingCommands(wsId: string, user: User, owner: boolean, cb: (c: Command[]) => void, onError: (e: Error) => void) {
+/** Owner: pending changes from editors. Others: their own latest changes, in any status, to follow them until they reach the board. */
+export function watchCommands(wsId: string, user: User, owner: boolean, cb: (c: Command[]) => void, onError: (e: Error) => void) {
   const q = owner
     ? query(cmdCol(wsId), where('status', '==', 'pending'))
-    : query(cmdCol(wsId), where('by', '==', user.uid), where('status', '==', 'pending'))
+    : query(cmdCol(wsId), where('by', '==', user.uid), orderBy('createdAt', 'desc'), limit(50))
   return onSnapshot(q, (s) => cb(s.docs.map((d) => ({ ...d.data(), id: d.id }) as Command)), onError)
 }
 export const finishCommand = (wsId: string, id: string, error?: string) =>

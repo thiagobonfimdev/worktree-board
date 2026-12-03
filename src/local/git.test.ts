@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nodeFs } from './nodefs'
 import { branchState, guessRoot, isDirty, listWorktrees, parseIndex } from './git'
-import { scanWorkspace, applyChange } from './scan'
+import { scanWorkspace, applyChange, readTasks, tasksOnlyBoard } from './scan'
 import type { Workspace } from '../core/types'
 import { newTaskFile } from '../core/taskfile'
 
@@ -127,6 +127,15 @@ describe('git no navegador (via FsLike)', () => {
     const { worktrees } = await listWorktrees(fs, repo)
     expect(await branchState(fs, repo, 'nada', 'main', worktrees)).toEqual({ exists: false, worktree: null, dirty: false, ahead: null, merged: 'unconfirmed' })
     expect((await branchState(fs, repo, 'merged', 'development', worktrees)).merged).toBe('unconfirmed')
+  })
+
+  it('tasksOnlyBoard mantém o git do board anterior', async () => {
+    const fs = nodeFs(root)
+    const ws: Workspace = { id: 'w', name: 'w', owner: 'u', ownerEmail: 'u@x', members: {}, memberEmails: [], tasksDir: 'tasks', repos: [{ name: 'app', path: 'repo' }] }
+    const { board } = await scanWorkspace(fs, ws)
+    const quick = tasksOnlyBoard(ws, await readTasks(fs, 'tasks'), board)
+    expect(quick.cards.map((c) => c.branches.map((b) => b.state))).toEqual(board.cards.map((c) => c.branches.map((b) => b.state)))
+    expect(quick.orphans).toEqual(board.orphans)
   })
 
   it('scanWorkspace monta o board e applyChange grava só o valor', async () => {

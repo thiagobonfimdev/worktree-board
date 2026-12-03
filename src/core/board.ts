@@ -49,8 +49,15 @@ export function buildBoard(results: TaskResult[], git: GitState): Board {
   return { cards, errors, orphans, repoErrors }
 }
 
-export interface Filters { repo: string; type: string; onlyPending: boolean; env: string; search: string }
-export const NO_FILTERS: Filters = { repo: '', type: '', onlyPending: false, env: '', search: '' }
+/** cycle: '' = todos, NO_CYCLE = só tasks sem cycle */
+export interface Filters { repo: string; type: string; onlyPending: boolean; env: string; search: string; cycle: string }
+export const NO_FILTERS: Filters = { repo: '', type: '', onlyPending: false, env: '', search: '', cycle: '' }
+export const NO_CYCLE = '\u0000'
+
+/** Cycles presentes nas tasks, mais recente primeiro ("12" antes de "9"). */
+export const cyclesOf = (cards: Card[]) =>
+  [...new Set(cards.flatMap((c) => (c.task.cycle ? [c.task.cycle] : [])))].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+export const cycleLabel = (c: string) => (/^\d+$/.test(c) ? `Cycle ${c}` : c)
 
 const pendingMatches = (p: Pending[], env: string) => (env ? p.some((x) => x.env === env) : p.length > 0)
 
@@ -60,6 +67,7 @@ export function filterCards(cards: Card[], f: Filters): Card[] {
     (c) =>
       (!f.repo || c.task.branches.some((b) => b.repo === f.repo)) &&
       (!f.type || c.task.type === f.type) &&
+      (!f.cycle || (f.cycle === NO_CYCLE ? !c.task.cycle : c.task.cycle === f.cycle)) &&
       (!f.onlyPending || pendingMatches(c.openPending, f.env)) &&
       (!q || c.task.key.toLowerCase().includes(q) || c.task.title.toLowerCase().includes(q)),
   )

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildBoard, filterCards, gitSummary, pendingLabel, NO_FILTERS } from './board'
+import { buildBoard, cycleLabel, cyclesOf, filterCards, gitSummary, pendingLabel, NO_CYCLE, NO_FILTERS } from './board'
 import type { BranchState, GitState, Task, TaskResult } from './types'
 
 const task = (o: Partial<Task>): Task => ({ ok: true, file: `${o.key}.md`, key: 'K-1', title: 't', lane: 'todo', branches: [], pending: [], body: '', ...o })
@@ -104,6 +104,16 @@ describe('filterCards', () => {
   })
   it('rótulo do selo', () => {
     expect(pendingLabel({ text: 'SQL', env: 'production', done: false })).toBe('falta SQL prod')
+  })
+})
+
+describe('cycles', () => {
+  it('lista do mais recente e filtra por cycle ou sem cycle', () => {
+    const b = buildBoard([task({ key: 'A', cycle: '9' }), task({ key: 'B', cycle: '12' }), task({ key: 'C' }), task({ key: 'D', cycle: '12' })], {})
+    expect(cyclesOf(b.cards)).toEqual(['12', '9'])
+    expect(filterCards(b.cards, { ...NO_FILTERS, cycle: '12' }).map((c) => c.task.key)).toEqual(['B', 'D'])
+    expect(filterCards(b.cards, { ...NO_FILTERS, cycle: NO_CYCLE }).map((c) => c.task.key)).toEqual(['C'])
+    expect(cycleLabel('12')).toBe('Cycle 12')
   })
 })
 

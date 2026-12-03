@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { DEFAULT_LANES, TASK_TYPES, ENVS, type Board, type Card, type Lane, type LaneDef } from '../core/types'
-import { filterCards, gitSummary, pendingLabel, NO_FILTERS, type Filters } from '../core/board'
+import { cycleLabel, cyclesOf, filterCards, gitSummary, pendingLabel, NO_CYCLE, NO_FILTERS, type Filters } from '../core/board'
 
 // raias criadas pelo usuário: cor pela posição (as padrão têm cor no CSS)
 const DEFAULT_IDS = new Set(DEFAULT_LANES.map((l) => l.id))
@@ -8,9 +8,12 @@ const EXTRA_COLORS = ['#f59ec4', '#7fb8ff', '#c9a3ff', '#ffb37a', '#8ee6a8', '#e
 
 const fileName = (p: string) => p.split(/[\\/]/).pop()
 
-export function BoardView({ board, lanes, repos, canEdit, onMove, onError, onOpen }: {
+export function BoardView({ board, lanes, cycle, onCycle, repos, canEdit, onMove, onError, onOpen }: {
   board: Board
   lanes: LaneDef[]
+  /** kanban do cycle escolhido ('' = todos, NO_CYCLE = sem cycle) */
+  cycle: string
+  onCycle: (c: string) => void
   repos: string[]
   canEdit: boolean
   onMove: (file: string, lane: Lane) => Promise<void>
@@ -24,7 +27,9 @@ export function BoardView({ board, lanes, repos, canEdit, onMove, onError, onOpe
   useEffect(() => setMoved({}), [board])
   const laneOf = (c: Card) => moved[c.task.file] ?? c.task.lane
   const set = (f: Partial<Filters>) => setFilters({ ...filters, ...f })
-  const visible = filterCards(board.cards, filters)
+  const visible = filterCards(board.cards, { ...filters, cycle })
+  const cycles = cyclesOf(board.cards)
+  const inCycle = (c: string) => filterCards(board.cards, { ...NO_FILTERS, cycle: c }).length
 
   const drop = async (lane: Lane, file: string) => {
     setOver(null)
@@ -41,6 +46,15 @@ export function BoardView({ board, lanes, repos, canEdit, onMove, onError, onOpe
 
   return (
     <>
+      {cycles.length > 0 && (
+        <div className="cycles" role="tablist" aria-label="Cycle">
+          {[['', 'Todos'], ...cycles.map((c) => [c, cycleLabel(c)]), [NO_CYCLE, 'Sem cycle']].map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={cycle === id} className={cycle === id ? 'active' : ''} onClick={() => onCycle(id)}>
+              {label} <span className="count">{id ? inCycle(id) : board.cards.length}</span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="filters">
         <input placeholder="Buscar key ou título" value={filters.search} onChange={(e) => set({ search: e.target.value })} />
         <select value={filters.repo} onChange={(e) => set({ repo: e.target.value })}>

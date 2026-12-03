@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { marked } from 'marked'
+import { cycleLabel } from '../core/board'
 import { laneLabel, type Card, type LaneDef } from '../core/types'
 import { GitBadges } from './BoardView'
 
@@ -34,7 +35,7 @@ export function Detail({ card, lanes, canEdit, onToggle, onClose, onError }: {
       <div className="detail" onClick={(e) => e.stopPropagation()}>
         <header>
           <div>
-            <span className="key">{t.key}</span> <span className="muted">{laneLabel(lanes, t.lane)}{t.type ? ` · ${t.type}` : ''}</span>
+            <span className="key">{t.key}</span> <span className="muted">{laneLabel(lanes, t.lane)}{t.cycle ? ` · ${cycleLabel(t.cycle)}` : ''}{t.type ? ` · ${t.type}` : ''}</span>
           </div>
           <button onClick={onClose}>Fechar</button>
         </header>

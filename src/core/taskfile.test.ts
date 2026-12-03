@@ -85,6 +85,16 @@ describe('withLane', () => {
   })
 })
 
+describe('cycle', () => {
+  it('lê número ou texto, e o newTaskFile grava', () => {
+    const t = parseTask('a.md', '---\nkey: A-1\ntitle: t\ncycle: 12\n---\n')
+    expect(t.ok && t.cycle).toBe('12')
+    const n = parseTask('A-2.md', newTaskFile({ key: 'A-2', title: 't', lane: 'todo', cycle: '13' }))
+    expect(n.ok && n.cycle).toBe('13')
+    expect(parseTask('a.md', '---\nkey: A-1\ntitle: t\ncycle: [1]\n---\n').ok).toBe(false)
+  })
+})
+
 describe('raias do workspace', () => {
   it('parseTask valida contra a lista e usa a primeira como padrão', () => {
     expect(parseTask('a.md', '---\nkey: A-1\ntitle: t\nlane: qa\n---\n', ['backlog', 'qa']).ok).toBe(true)
